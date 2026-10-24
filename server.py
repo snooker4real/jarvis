@@ -12,8 +12,10 @@ from collections import deque
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import icloud
+import quick
 import router
 import sysinfo
 
@@ -37,6 +39,8 @@ ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source 
 jobs = {}
 history = deque(maxlen=6)  # last (request, reply) pairs: gives Jarvis the thread of the conversation
 pending = None  # an email draft waiting for the user to say "valide"
+agenda_down = 0.0  # when EventKit last failed
+silent = False  # meeting mode: text only, shared by every device
 _voice = None
 
 
@@ -52,9 +56,13 @@ def context():
     return "Contexte récent :\n" + "\n".join(f"- Demande : {q} | Réponse : {a}" for q, a in history) + "\n\n"
 
 
+quick_worker = quick.Quick(VAULT)
+
+
 def ask_quick(prompt):
-    cmd = ["codex", "exec", prompt] if ENGINE == "codex" else ["claude", "-p", "--model", "haiku", prompt]
-    return subprocess.run(cmd, cwd=VAULT, capture_output=True, text=True, timeout=120).stdout
+    if ENGINE == "codex":
+        return subprocess.run(["codex", "exec", prompt], cwd=VAULT, capture_output=True, text=True, timeout=120).stdout
+    return quick_worker.ask(prompt)
 
 
 def skill_prompt(skill, request=""):
@@ -102,7 +110,7 @@ def list_outputs(limit=20):
 def status():
     notes = {d: sum(1 for _ in (VAULT / d).rglob("*.md")) for d in ("raw", "wiki", "outputs")}
     return {"engine": ENGINE, "vault": VAULT.name, "skills": len(list_skills()), "notes": notes,
-            "running": sum(j["status"] == "running" for j in jobs.values()), "jobs": len(jobs), "system": dict(sysinfo.latest)}
+            "running": sum(j["status"] == "running" for j in jobs.values()), "jobs": len(jobs), "silent": silent, "system": dict(sysinfo.latest)}
 
 
 APP_DIRS = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
@@ -145,8 +153,36 @@ def latest_html():
     return files[0] if files else None
 
 
+def agenda_say(offset):
+    global agenda_down
+    if time.time() - agenda_down < 300:  # EventKit failed a moment ago (no calendar permission): do not wait 30 s again
+        return None
+    day = "aujourd'hui" if offset == 0 else "demain"
+    try:
+        ev = icloud.day_events(offset)
+    except Exception:  # EventKit unavailable: the skill does the slow way
+        agenda_down = time.time()
+        return None
+    if not ev:
+        return {"tier": 1, "say": f"Vous n'avez rien de prévu {day}, monsieur."}
+    items = ", ".join(t if when == "toute la journée" else f"{t} à {when}" for t, when in ev[:6])
+    n = len(ev)
+    return {"tier": 1, "say": f"{day.capitalize()}, vous avez {n} événement{'s' if n > 1 else ''} : {items}."}
+
+
 def system(cmd):
-    global pending
+    global pending, silent
+    if cmd == "silent":
+        silent = True
+        return {"tier": 1, "say": "Mode silencieux activé, monsieur. Je n'écrirai plus qu'à l'écran.", "ui": "silent"}
+    if cmd == "voice":
+        silent = False
+        return {"tier": 1, "say": "La voix est de retour, monsieur.", "ui": "voice"}
+    if cmd == "time":
+        return {"tier": 1, "say": time.strftime("Il est %H heures %M, monsieur.")}
+    if cmd == "date":
+        d = date.today()
+        return {"tier": 1, "say": f"Nous sommes {icloud.DAYS[d.weekday()]} {d.day} {icloud.MONTHS[d.month - 1]}, monsieur."}
     if cmd == "end":
         return {"tier": 1, "say": "À bientôt, monsieur.", "ui": "end"}
     if cmd == "clear":
@@ -190,6 +226,9 @@ def route(text):
                      [f"{target.capitalize()} est ouvert, monsieur. Votre configuration est en place."],
                      [f"{target.capitalize()} est ouvert. Je précise, au cas où vous douteriez de l'écran."])
         return {"tier": 1, "say": say}
+    day = router.agenda_day(text)
+    if day is not None and (res := agenda_say(day)):
+        return res
     skill = router.rule_match(text)
     if skill:
         today = VAULT / "outputs" / f"{date.today()}-{skill}.md"
@@ -251,17 +290,29 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):
+        global silent
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         try:
-            if self.path == "/api/voice":
+            if self.path.startswith("/api/voice"):
                 text = voice().transcribe(body)
                 if not text:
                     return self.send_json({"text": "", "say": "Je n'ai rien entendu."})
-                res = {"text": text, **handle_text(text)}
-                res["audio"] = base64.b64encode(voice().speak(res["say"])).decode()
-                return self.send_json(res)
+                # hands-free: ignore speech unless it starts with the wake word or the conversation is still open (awake)
+                q = parse_qs(urlparse(self.path).query)
+                woke, request = router.strip_wake(text)
+                if q.get("wake") == ["1"] and not woke and q.get("awake") != ["1"]:
+                    return self.send_json({"ignored": True, "text": text})
+                if not request:
+                    return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
+                return self.send_json({"text": text, **handle_text(request)})
+            if self.path == "/api/tts":  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
+                say = json.loads(body or b"{}").get("text", "")[:400]
+                return self.send_json({"audio": base64.b64encode(voice().speak(say)).decode()} if say and not silent else {})
+            if self.path == "/api/silent":
+                silent = bool(json.loads(body or b"{}").get("on"))
+                return self.send_json({"silent": silent})
             data = json.loads(body or b"{}")
             if self.path == "/api/run":
                 skill = data.get("skill")
@@ -279,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"already": True})
                 job["announced"] = True  # before speaking: two devices polling must not both announce
                 say = summary(job)
-                return self.send_json({"say": say, "audio": base64.b64encode(voice().speak(say)).decode()})
+                return self.send_json({"say": say, **({} if silent else {"audio": base64.b64encode(voice().speak(say)).decode()})})
             if self.path == "/api/ask":
                 text = data.get("text", "").strip()
                 return self.send_json(handle_text(text) if text else {"error": "text required"}, 200 if text else 400)
@@ -293,4 +344,6 @@ if __name__ == "__main__":
     # iCloud may have evicted vault files to free disk; Python cannot read those directly, `cat` makes the system download them.
     subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
+    threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
+    threading.Thread(target=voice, daemon=True).start()  # same for Whisper and Kokoro
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

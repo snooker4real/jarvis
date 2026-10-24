@@ -8,7 +8,7 @@ RULES = [
     (re.compile(r"\b(range|nettoie|nettoyer|ranger)\b.*\b(vault|notes?)\b", re.I), "vault-cleanup"),
     (re.compile(r"\b(nouveaux?|quels?|trouve)\b.*\bskills?\b", re.I), "skill-finder"),
     (re.compile(r"\b(r[ée]cap|r[ée]sum[ée]e?|lis)\b.*\be?-?mails?\b", re.I), "email-recap"),
-    (re.compile(r"\b(agenda|programme du jour|planning|mon programme)\b", re.I), "daily-plan"),
+    (re.compile(r"\b(programme du jour|planning|mon programme)\b", re.I), "daily-plan"),
     (re.compile(r"\bpost\b.*\blinkedin\b|\blinkedin\b.*\bpost\b", re.I), "linkedin-post"),
 ]
 
@@ -17,8 +17,35 @@ SYSTEM = {
     "end": re.compile(r"\b(fin de session|[àa] bient[ôo]t|[àa] la prochaine)\b", re.I),
     "clear": re.compile(r"\befface\b.*\b(tout|[ée]cran)\b|\bsupprime tout\b", re.I),
     "html": re.compile(r"\bouvr\w*\b.*\bfichier html\b", re.I),
+    "silent": re.compile(r"\b(mode (silencieux|r[ée]union|discret)|je suis en r[ée]union|chut|tais[- ]toi)\b", re.I),
+    "voice": re.compile(r"\b(mode (vocal|normal)|reprends la voix|r[ée]union (termin[ée]e|finie)|fin de (la )?r[ée]union|tu peux parler)\b", re.I),
+    "time": re.compile(r"\bquel(?:le)? heure\b|\bil est quelle heure\b", re.I),
+    "date": re.compile(r"\bquel jour (sommes|est)[- ]|\bquelle est la date\b|\bon est quel jour\b", re.I),
     "confirm": re.compile(r"^\W*(valide|c'est bon,? envoie|envoie[- ]le)\b", re.I),
 }
+
+# "qu'est-ce que j'ai aujourd'hui ?": answered straight from the calendar, no model. Returns 0 (today), 1 (tomorrow) or None.
+AGENDA = re.compile(r"\b(j'ai|ai-je|on a|mes (rendez-vous|r[ée]unions|[ée]v[ée]nements)|mon agenda|[àa] faire)\b", re.I)
+
+
+def agenda_day(text):
+    if not AGENDA.search(text):
+        return None
+    if re.search(r"\bdemain\b", text, re.I):
+        return 1
+    return 0 if re.search(r"\b(aujourd'hui|ce (matin|soir)|cet apr[èe]s-midi|agenda)\b|\bà faire\b", text, re.I) else None
+
+
+# Wake word, as Whisper may spell it ("Jarvis", "Jarvice", "Djarvis"), after at most one short word that may be a mangled "Hey" ("Aix-Jarvis").
+# Only the start of the sentence counts.
+WAKE = re.compile(r"^\W*(?:\w{1,6}\W+)?d?j[ae]rv[iy][sc]e?\b[\s,.!?:;-]*", re.I)
+
+
+def strip_wake(text):
+    """(heard_wake_word, the request without it)."""
+    m = WAKE.match(text)
+    return (True, text[m.end():].strip()) if m else (False, text)
+
 
 ALIASES = {"chrome": "google chrome", "code": "visual studio code", "vs code": "visual studio code"}
 
@@ -38,9 +65,11 @@ def open_target(text):
 
 
 PROMPT = """Tu es Jarvis, majordome britannique et routeur. Classe la requête de l'utilisateur.
+Tu parles à voix haute : réponds comme à l'oral, naturellement, en phrases courtes, sans liste ni mise en forme.
+La conversation récente t'est donnée : comprends « et demain ? », « le deuxième » ou « fais-le » grâce à elle.
 Ton de "answer" : courtois, efficace, appelle l'utilisateur « monsieur ». Humour pince-sans-rire très rare :
 environ 8 % du temps une remarque ironique discrète, 2 % une petite pique bien placée, jamais de blague ni d'emoji, et jamais au détriment de la réponse.
-- tier 2 : question simple, réponse courte possible tout de suite (2 phrases max).
+- tier 2 : question simple, réponse courte possible tout de suite (3 phrases max).
 - tier 3 : vrai travail (créer un document, coder, recherche approfondie, modifier des fichiers).
 Réponds UNIQUEMENT avec ce JSON, sans texte autour :
 {"tier": 2 ou 3, "p": probabilité entre 0 et 1, "answer": "réponse courte en français si tier 2, sinon chaîne vide"}

@@ -107,9 +107,9 @@ module.exports = class JarvisPlugin extends Plugin {
       this.seen.add(j.id);
       if (this.firstPoll || open) continue;
       const res = await api("/api/say", JSON.stringify({ job: j.id }));
-      if (!res.audio) continue;
+      if (!res.say) continue;
       new Notice(res.say);
-      new Audio("data:audio/wav;base64," + res.audio).play().catch(() => {}); // autoplay refused: the notice still shows
+      if (res.audio) new Audio("data:audio/wav;base64," + res.audio).play().catch(() => {}); // meeting mode sends no audio; autoplay refused: the notice still shows
     }
     this.firstPoll = false;
   }

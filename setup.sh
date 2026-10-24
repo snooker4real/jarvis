@@ -11,6 +11,24 @@ KOKORO="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-file
 mkdir -p bin models
 # read-only calendar reader (needs Xcode command line tools); without it the agenda falls back to slower AppleScript
 swiftc -O -o bin/agenda agenda.swift || echo "swiftc indisponible : l'agenda iCloud utilisera AppleScript (plus lent)"
+# the same binary inside an .app: macOS asks for calendar access once for the app, which also covers launchd (a bare binary gets none)
+if [ -x bin/agenda ]; then
+  APP=bin/JarvisAgenda.app; rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"; cp bin/agenda "$APP/Contents/MacOS/JarvisAgenda"
+  cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.jarvis.agenda</string>
+<key>CFBundleExecutable</key><string>JarvisAgenda</string>
+<key>CFBundleName</key><string>JarvisAgenda</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Jarvis lit votre agenda du jour pour vous répondre.</string>
+<key>NSCalendarsUsageDescription</key><string>Jarvis lit votre agenda du jour pour vous répondre.</string>
+</dict></plist>
+PLIST
+  codesign --force --sign - "$APP"
+fi
 for f in kokoro-v1.0.onnx voices-v1.0.bin; do
   [ -f "models/$f" ] || curl -fL --progress-bar -o "models/$f" "$KOKORO/$f"
 done

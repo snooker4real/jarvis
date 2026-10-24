@@ -2,13 +2,15 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030b14">
 <title>J.A.R.V.I.S</title>
 <style>
   :root { --ui-rgb: 56,214,255; --ui: rgb(var(--ui-rgb)); --bg:#030b14; --panel: rgba(5,20,36,.72); --line: rgba(var(--ui-rgb), .28);
           --text:#d6f2ff; --dim:#7fa6bd; --gold:#ffb347; --ok:#4ade80; --err:#ff6b6b; }
   * { box-sizing:border-box; }
-  html, body { margin:0; min-height:100%; }
+  html, body { margin:0; min-height:100%; overflow-x:hidden; }
+  img, svg, canvas { max-width:100%; }
   body { background: radial-gradient(ellipse at 50% 40%, #0a2338 0%, var(--bg) 62%); color:var(--text);
          font:14px/1.5 "Avenir Next Condensed", "Rajdhani", ui-sans-serif, system-ui, sans-serif; }
   button, input { font:inherit; color:inherit; }
@@ -33,8 +35,9 @@
   .chip { cursor:pointer; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 10px; text-transform:uppercase; letter-spacing:.14em; }
   .chip:hover { border-color:var(--ui); }
 
-  main { display:grid; grid-template-columns: 270px 1fr 310px; gap:12px; min-height:0; }
-  .col { display:flex; flex-direction:column; gap:12px; min-height:0; }
+  main { display:grid; grid-template-columns: 270px minmax(0, 1fr) 310px; gap:12px; min-height:0; }
+  .col { display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; }
+  .item { overflow-wrap:anywhere; }
   .grow { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
   * { scrollbar-width:thin; scrollbar-color:rgba(var(--ui-rgb), .45) transparent; }
   .stage { position:relative; flex:1; min-height:360px; padding:0; overflow:hidden; }
@@ -43,7 +46,7 @@
   .hud h1 { margin:0; font:700 clamp(26px, 4.6vw, 52px)/1 "Avenir Next Condensed", sans-serif; letter-spacing:.3em; padding-left:.3em;
             color:#fff; text-shadow:0 0 18px rgba(0,0,0,.9), 0 0 30px rgba(var(--ui-rgb), .7); }
   #state { margin-top:8px; font:12px ui-monospace, monospace; letter-spacing:.3em; color:var(--ui); text-shadow:0 0 10px #000; text-transform:uppercase; }
-  #reply { position:absolute; left:14px; right:14px; bottom:12px; white-space:pre-wrap; text-align:center; color:var(--text); min-height:1.5em;
+  #reply { position:absolute; left:14px; right:14px; bottom:12px; max-height:45%; overflow-y:auto; overflow-wrap:anywhere; white-space:pre-wrap; text-align:center; color:var(--text); min-height:1.5em;
            text-shadow:0 0 10px #000, 0 0 4px #000; }
 
   .days { display:grid; grid-template-columns:repeat(var(--n, 31), 1fr); gap:2px; text-align:center; font:600 clamp(8px, 1.1vw, 12px)/1 ui-monospace, monospace;
@@ -89,6 +92,9 @@
   .vhead button { background:none; border:1px solid var(--line); border-radius:3px; padding:2px 10px; cursor:pointer; }
   #viewer h1, #viewer h2, #viewer h3 { margin:.8em 0 .3em; letter-spacing:.04em; color:var(--ui); font-family:inherit; text-transform:none; }
   #viewer h1 { font-size:20px; } #viewer h2 { font-size:16px; } #viewer h3 { font-size:14px; }
+  #viewer { overflow-wrap:anywhere; min-width:0; }
+  #viewer pre { white-space:pre-wrap; overflow-x:auto; } #viewer img { height:auto; }
+  #viewer table { display:block; max-width:100%; overflow-x:auto; }
   #viewer a { color:var(--gold); } #viewer code { background:rgba(var(--ui-rgb), .12); padding:1px 4px; border-radius:3px; }
   #viewer blockquote { margin:.5em 0; padding-left:10px; border-left:2px solid var(--line); color:var(--dim); }
   #viewer table { border-collapse:collapse; } #viewer td, #viewer th { border:1px solid var(--line); padding:3px 8px; }
@@ -97,7 +103,7 @@
 
   footer { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; align-items:center; }
   #ask { display:flex; gap:8px; }
-  #ask input { flex:1; min-width:0; background:rgba(var(--ui-rgb), .06); border:1px solid var(--line); border-radius:3px; padding:10px; }
+  #ask input { flex:1; min-width:0; font-size:16px; background:rgba(var(--ui-rgb), .06); border:1px solid var(--line); border-radius:3px; padding:10px; }
   #ask button, #session { cursor:pointer; background:rgba(var(--ui-rgb), .1); border:1px solid var(--line); border-radius:3px; padding:10px 14px; }
   #ask button:hover, #session:hover { border-color:var(--ui); }
   #mic { cursor:pointer; min-width:min(380px, 42vw); padding:14px 26px; border-radius:99px; background:rgba(var(--ui-rgb), .12); border:1px solid var(--ui);
@@ -107,6 +113,7 @@
   #mic.rec, #session.rec { background:var(--ui); color:#001018; animation: ring 1.2s infinite; } #mic.rec small { color:#023; }
   @keyframes ring { 50% { box-shadow:0 0 36px rgba(var(--ui-rgb), .9); } }
   #session { justify-self:end; }
+  .chip.on { background:var(--ui); color:#001018; }
 
   @media (max-width: 960px) {
     .app { padding-bottom:190px; }
@@ -118,6 +125,26 @@
     footer { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:10px; background:rgba(3,11,20,.96); border-top:1px solid var(--line);
              grid-template-columns:1fr 1fr; } #mic { grid-column:1 / -1; order:-1; min-width:0; } #session { justify-self:stretch; }
   }
+  @media (max-width: 600px) {
+    .app { padding:8px 8px calc(150px + env(safe-area-inset-bottom)); gap:8px; }
+    .panel { padding:10px; }
+    .logo { font-size:18px; letter-spacing:.3em; } .logo small { display:none; }
+    .clock { font-size:20px; } .clock small { font-size:10px; letter-spacing:.1em; }
+    .right { flex-wrap:wrap; gap:6px; }
+    .days { display:none; }
+    .stage { min-height:300px; backdrop-filter:none; } /* backdrop-filter would make the fixed report relative to the stage */
+    .hud h1 { letter-spacing:.2em; padding-left:.2em; }
+    #vitals { font-size:9px; letter-spacing:.08em; margin-top:8px; }
+    #reply { font-size:13px; left:10px; right:10px; bottom:8px; }
+    .tiles { gap:4px; } .tile b { font-size:15px; }
+    /* a report takes the whole screen on a phone */
+    #viewerPanel { position:fixed; inset:0; z-index:30; border-radius:0; padding:calc(12px + env(safe-area-inset-top)) 12px 12px; }
+    #viewer { font-size:15px; }
+    #viewer h1 { font-size:18px; } #viewer h2 { font-size:15px; }
+    footer { padding:8px 8px calc(8px + env(safe-area-inset-bottom)); gap:8px; }
+    #mic { padding:12px 16px; letter-spacing:.2em; font-size:14px; }
+    #ask button, #session { padding:10px 8px; font-size:13px; }
+  }
   @media (prefers-reduced-motion: reduce) { .s-running, #mic.rec, #session.rec, .gauge .ticks { animation:none; } }
 </style>
 </head>
@@ -128,7 +155,7 @@
   <header>
     <div class="logo">J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></div>
     <div class="clock" aria-label="Date et heure"><span id="time">--:--:--</span><small id="date"></small></div>
-    <div class="right"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="theme" title="Changer de thème">thème</button></div>
+    <div class="right"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><button class="chip" id="theme" title="Changer de thème">thème</button></div>
   </header>
 
   <div class="days" id="days" aria-hidden="true"></div>
@@ -246,24 +273,46 @@ function show(path) {
 }
 
 let busy = 0; // > 0 while Jarvis speaks: the hands-free mic ignores that time (no echo)
+let current = null; // the audio playing now, so the user can cut Jarvis off
 function play(b64) {
   busy++;
   return new Promise((done) => {
     const a = new Audio("data:audio/wav;base64," + b64);
-    const end = () => { busy--; done(); };
+    let over = false;
+    const end = () => { if (over) return; over = true; if (current?.a === a) current = null; busy--; done(); };
+    current = { a, end };
     a.onended = a.onerror = end;
     a.play().catch(end); // autoplay refused: skip silently
   });
 }
+function interrupt() { if (current) { current.a.pause(); current.end(); } }
 
-async function answer(res) {
+// Meeting mode lives on the server (every device obeys it); the chip only shows it.
+let silent = false;
+function setSilent(on) {
+  silent = !!on;
+  $("silent").textContent = silent ? "silencieux" : "voix";
+  $("silent").classList.toggle("on", silent);
+  $("silent").setAttribute("aria-pressed", String(silent));
+  if (silent) interrupt();
+}
+$("silent").onclick = () => post("/api/silent", JSON.stringify({ on: !silent })).then((r) => setSilent(r.silent));
+
+// `spoken`: the request was spoken, so the answer is too (unless meeting mode). Typed requests get a written answer only.
+let awakeUntil = 0; // hands-free: after an exchange the conversation stays open, no need to say "Hey Jarvis" again
+async function answer(res, spoken = false) {
+  if (res.ignored) return;
   if (res.error) return ($("reply").textContent = "Erreur : " + res.error);
   const heard = res.text ? `« ${res.text} »\n` : "";
   $("reply").textContent = `${heard}${res.say}`;
+  awakeUntil = Date.now() + 25000;
+  if (res.ui === "silent" || res.ui === "voice") setSilent(res.ui === "silent");
   if (res.ui === "clear") { closeViewer(); $("reply").textContent = res.say; }
+  const voice = spoken && !silent && res.say ? post("/api/tts", JSON.stringify({ text: res.say })) : null; // synthesis runs while the page updates
   if (res.open) await refresh().then(() => show(res.open));
   else refresh();
-  if (res.audio) await play(res.audio);
+  const v = voice && (await voice);
+  if (v?.audio) await play(v.audio);
   if (res.ui === "end") stopSession();
 }
 
@@ -272,9 +321,9 @@ const seen = new Set();
 let firstLoad = true, speaking = Promise.resolve(), running = 0;
 function announce(id) {
   post("/api/say", JSON.stringify({ job: id })).then((res) => {
-    if (!res.audio) return;
-    $("reply").textContent = res.say;
-    speaking = speaking.then(() => play(res.audio));
+    if (!res.say) return;
+    $("reply").textContent = res.say; // meeting mode: the server sends no audio, the text still shows
+    if (res.audio) speaking = speaking.then(() => play(res.audio));
   });
 }
 
@@ -321,7 +370,7 @@ async function status() {
     const s = await get("/api/status"), v = s.system;
     $("n-raw").textContent = s.notes.raw; $("n-wiki").textContent = s.notes.wiki; $("n-out").textContent = s.notes.outputs;
     $("n-skills").textContent = s.skills; $("n-jobs").textContent = s.running;
-    $("engine").textContent = s.engine;
+    $("engine").textContent = s.engine; if (s.silent !== silent) setSilent(s.silent);
     Object.assign(vit, { cpu: v.cpu, ram: v.ram, disk: v.disk });
     gauge("cpu", v.cpu); gauge("ram", v.ram); gauge("disk", v.disk);
     $("net-down").textContent = rate(v.net_down); $("net-up").textContent = rate(v.net_up);
@@ -352,7 +401,7 @@ $("ask").onsubmit = (e) => {
   if (!text) return;
   e.target.text.value = "";
   $("reply").textContent = "…";
-  post("/api/ask", JSON.stringify({ text })).then(answer);
+  post("/api/ask", JSON.stringify({ text })).then((r) => answer(r, false));
 };
 
 let rec = null;
@@ -370,7 +419,7 @@ async function toggleMic() {
     $("mic").classList.remove("rec");
     $("reply").textContent = "Je traite ce que vous avez dit…";
     new Blob(chunks, { type: chunks[0]?.type }).arrayBuffer()
-      .then((buf) => post("/api/voice", buf, "application/octet-stream")).then(answer);
+      .then((buf) => post("/api/voice", buf, "application/octet-stream")).then((r) => answer(r, true));
   };
   rec.start();
   $("mic").classList.add("rec");
@@ -378,7 +427,7 @@ async function toggleMic() {
 $("mic").onclick = toggleMic;
 
 // Hands-free session. shortcut: fixed voice-level threshold, not a real VAD; tune LEVEL / SILENCE_MS if it misfires.
-const LEVEL = 0.02, SILENCE_MS = 1200;
+const LEVEL = 0.02, SILENCE_MS = 1200, BARGE = 0.06; // BARGE: louder than the speaker's echo, so only a real voice cuts Jarvis off
 let session = null;
 function stopSession() {
   if (!session) return;
@@ -392,8 +441,9 @@ function stopSession() {
 async function startSession() {
   if (session) return stopSession();
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch (e) { return ($("reply").textContent = "Micro refusé par le navigateur."); }
+  $("reply").textContent = "Session ouverte. Dites « Hey Jarvis ».";
   const ctx = new AudioContext(), an = ctx.createAnalyser(), buf = new Float32Array(1024);
   an.fftSize = 1024;
   ctx.createMediaStreamSource(stream).connect(an);
@@ -406,11 +456,17 @@ async function startSession() {
     r.ondataavailable = (e) => chunks.push(e.data);
     const stopped = new Promise((done) => (r.onstop = done));
     r.start();
-    let voiced = 0, last = 0;
+    let voiced = 0, last = 0, loud = 0;
     const t0 = Date.now();
     while (me.alive) {
       await sleep(100);
-      if (busy) { voiced = 0; continue; } // Jarvis is speaking
+      if (busy) { // Jarvis is speaking: 300 ms of a louder voice cuts him off, and that voice starts the next sentence
+        loud = level() > BARGE ? loud + 1 : 0;
+        if (loud < 3) { voiced = 0; continue; }
+        interrupt(); voiced = 3; last = Date.now();
+        continue;
+      }
+      loud = 0;
       if (level() > LEVEL) { voiced++; last = Date.now(); }
       if (voiced >= 3 && Date.now() - last > SILENCE_MS) break;
       if (!voiced && Date.now() - t0 > 30000) break; // nothing said: start a fresh recording
@@ -420,7 +476,9 @@ async function startSession() {
     if (!me.alive || voiced < 3) continue;
     $("reply").textContent = "…";
     const body = await new Blob(chunks, { type: chunks[0]?.type }).arrayBuffer();
-    await answer(await post("/api/voice", body, "application/octet-stream"));
+    const awake = Date.now() < awakeUntil ? 1 : 0;
+    await answer(await post(`/api/voice?wake=1&awake=${awake}`, body, "application/octet-stream"), true);
+    if (!awake && session) $("reply").textContent = $("reply").textContent || "Dites « Hey Jarvis ».";
   }
 }
 $("session").onclick = startSession;

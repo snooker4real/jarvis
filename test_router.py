@@ -1,4 +1,4 @@
-from router import ALIASES, classify, open_target, parse, rule_match, system_command
+from router import ALIASES, agenda_day, classify, open_target, parse, rule_match, strip_wake, system_command
 
 assert open_target("Jarvis, j'aimerais que tu ouvres Discord sur l'écran du haut.") == "discord"
 assert open_target("Ouvre Discord sur l'écran du haut.") == "discord"
@@ -21,7 +21,7 @@ assert parse(None)["tier"] == 3
 
 assert classify("salut", lambda p: '{"tier":2,"p":0.7,"answer":"Salut !"}')["answer"] == "Salut !"
 assert rule_match("fais-moi un récap de mes mails") == "email-recap"
-assert rule_match("c'est quoi mon agenda ?") == "daily-plan"
+assert agenda_day("c'est quoi mon agenda ?") == 0 and rule_match("fais mon programme du jour") == "daily-plan"
 assert rule_match("écris un post linkedin sur Gemini") == "linkedin-post"
 assert system_command("Nickel, fin de session. À la prochaine.") == "end"
 assert system_command("Tu peux tout supprimer ce qu'il y a à l'écran") is None  # too chatty: model handles it
@@ -30,6 +30,17 @@ assert system_command("efface tout") == "clear"
 assert system_command("ouvre le fichier HTML dans Chrome") == "html"
 assert system_command("Valide.") == "confirm"
 assert system_command("valider la facture de mars") is None
-assert system_command("quelle heure est-il") is None
+assert system_command("quelle heure est-il") == "time"  # answered locally, no model
 assert ALIASES["chrome"] == "google chrome"
 print("router ok")
+
+assert strip_wake("Hey Jarvis, ouvre Discord") == (True, "ouvre Discord")
+assert strip_wake("jarvice quelle heure est-il") == (True, "quelle heure est-il")
+assert strip_wake("Ok Jarvis") == (True, "") and strip_wake("Aix-Jarvis quelle heure est-il ?") == (True, "quelle heure est-il ?")
+assert strip_wake("on parle de Jarvis dans la vidéo") == (False, "on parle de Jarvis dans la vidéo")  # not at the start: not a call
+assert agenda_day("Qu'est-ce que j'ai à faire aujourd'hui ?") == 0 and agenda_day("mes rendez-vous demain") == 1
+assert agenda_day("j'ai faim") is None and agenda_day("combien font 2 et 2") is None
+assert system_command("passe en mode silencieux") == "silent" and system_command("je suis en réunion") == "silent"
+assert system_command("reprends la voix") == "voice" and system_command("quelle heure est-il ?") == "time"
+assert system_command("quel heure est-il") == "time" and system_command("quel jour sommes-nous") == "date" and system_command("ouvre Discord") is None
+print("router wake/agenda ok")

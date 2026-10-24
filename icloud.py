@@ -4,10 +4,12 @@ Only subjects, senders and event titles are read, never message bodies: that kee
 (a prompt-injection vector) out of the jobs that have write and web tools.
 """
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
-AGENDA_BIN = Path(__file__).parent / "bin" / "agenda"  # built from agenda.swift by setup.sh
+AGENDA_BIN = Path(__file__).parent / "bin" / "agenda"
+AGENDA_APP = Path(__file__).parent / "bin" / "JarvisAgenda.app"  # built from agenda.swift by setup.sh
 FS, RS = "\x1f", "\x1e"  # field / record separators: subjects can contain tabs and newlines
 
 MAIL = f"""
@@ -59,7 +61,18 @@ def run(script):
 
 
 def run_agenda():
-    """EventKit: 18x faster than Calendar.app's AppleScript and it also sees subscribed calendars."""
+    """EventKit: 18x faster than Calendar.app's AppleScript and it also sees subscribed calendars.
+
+    Started through its .app when it exists: macOS grants the calendar permission to that app, so it also works from launchd,
+    where a bare binary inherits no permission. Without the .app the bare binary runs (fine from a terminal).
+    """
+    if AGENDA_APP.exists():
+        with tempfile.TemporaryDirectory() as d:
+            out, err = Path(d, "out"), Path(d, "err")
+            subprocess.run(["open", "-W", "-n", "--stdout", str(out), "--stderr", str(err), str(AGENDA_APP)], timeout=60)
+            if err.exists() and err.read_text().strip():
+                raise RuntimeError(err.read_text().strip())
+            return out.read_text() if out.exists() else ""
     p = subprocess.run([str(AGENDA_BIN)], capture_output=True, text=True, timeout=30)
     if p.returncode:
         raise RuntimeError(p.stderr.strip() or "agenda failed")
@@ -109,3 +122,16 @@ def collect(vault, only=("mail", "agenda")):
             path.write_text(f"# iCloud {name} indisponible\n\n{e}\n")
             status[name] = str(e)
     return status
+
+
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def day_events(offset=0):
+    """Events of today (0) or tomorrow (1) as [title, 'HH:MM' or 'toute la journée'], straight from EventKit (about 0.2 s)."""
+    from datetime import date, timedelta
+    d = date.today() + timedelta(days=offset)
+    prefix = f"{DAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]} {d.year} à "
+    return [[t, "toute la journée" if end == "journée entière" else start[len(prefix):]]
+            for t, start, end, _ in rows(run_agenda()) if start.startswith(prefix)]

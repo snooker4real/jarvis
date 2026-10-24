@@ -11,6 +11,10 @@
 ## What it does
 
 - **Talk to it.** Push-to-talk or a hands-free session. Speech-to-text (faster-whisper) and text-to-speech (Kokoro) both run **locally**; no audio leaves the machine.
+- **Hands-free with a wake word.** Open a session and say *"Hey Jarvis, qu'est-ce que j'ai aujourd'hui ?"*. After an answer the conversation stays open for 25 s, so no need to repeat the name. Speak over Jarvis and he stops talking.
+- **Meeting mode.** *"Mode silencieux"* (or the chip in the header) switches every device to text-only answers until *"reprends la voix"*. Typed requests get written answers; spoken ones get spoken answers.
+- **Fast.** Time, date and calendar questions are answered locally in milliseconds; a warm Haiku process (instead of a fresh `claude -p` each time) answers other questions in about a second; the text shows before the voice is synthesised.
+- **Works on a phone.** Responsive layout for small iPhone screens; reports open full screen.
 - **Runs skills.** Markdown skills in the vault (`morning-brief`, `email-recap`, `daily-plan`, `linkedin-post`, `vault-cleanup`, `skill-finder`) are executed by the Claude Code CLI (`claude -p`) with a tight tool allowlist.
 - **Remembers.** Everything lives in an Obsidian vault (`raw/`, `wiki/`, `outputs/`); the last six exchanges are kept as conversation context.
 - **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
@@ -29,7 +33,7 @@
 
 **Local server, minimal surface.** Python standard library only (`http.server`). It binds to `127.0.0.1`, checks the `Host` header, and requires an `X-Jarvis` header on every POST. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
 
-**Fast where it counts.** CPU comes from kernel tick counters through `ctypes` (not `top`, which blocked a loop for 8 s), network from `netstat -inb`. The iCloud agenda uses EventKit (0.2 s) and falls back to AppleScript (about 45 s) only if that fails.
+**Fast where it counts.** A `claude -p` process takes 8-10 s to start, so `quick.py` keeps one Haiku process alive (about 1 s per answer); simple questions never reach it. CPU comes from kernel tick counters through `ctypes` (not `top`, which blocked a loop for 8 s), network from `netstat -inb`. The iCloud agenda uses EventKit (0.2 s) and falls back to AppleScript (about 45 s) only if that fails.
 
 ## Architecture
 
@@ -50,6 +54,7 @@
 | `server.py` | HTTP API, jobs, draft/confirm flow, spoken summaries |
 | `router.py` | Regex rules, system commands, Haiku classification, persona |
 | `voice.py` | Local STT and TTS |
+| `quick.py` | A warm Haiku process for fast answers |
 | `icloud.py`, `agenda.swift` | iCloud Mail and Calendar collectors |
 | `sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts) |
@@ -86,7 +91,7 @@ Gmail and Google Calendar need those connectors enabled in your Claude account; 
 ## Tests
 
 ```bash
-python3 test_router.py && python3 test_server.py && python3 test_icloud.py && python3 test_sysinfo.py
+python3 test_router.py && python3 test_server.py && python3 test_icloud.py && python3 test_sysinfo.py && python3 test_quick.py
 ```
 
 They cover routing rules, the draft/confirm guard (no send tool by default, "valide" with nothing pending does nothing), iCloud parsing and fallback, and the system sampler.
@@ -94,7 +99,8 @@ They cover routing rules, the draft/confirm guard (no send tool by default, "val
 ## Known limits
 
 - macOS only (AppleScript, EventKit, kernel stats, `open -a`).
-- Hands-free mode uses a fixed volume threshold, not a real voice-activity detector.
+- Hands-free mode uses a fixed volume threshold, not a real voice-activity detector, and the wake word is detected by Whisper's transcript (it sometimes hears "Hey" as "Et" or "Aix"), not by a dedicated wake-word model.
+- Interrupting Jarvis relies on the browser's echo cancellation: with loud speakers close to the microphone, headphones work better.
 - No authentication beyond the local/Tailscale boundary: do not expose it to the public internet.
 - The microphone inside Obsidian's iframe depends on Obsidian's permissions; the browser is the reliable path.
 - French-first: prompts, voice and persona are French.

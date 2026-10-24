@@ -19,5 +19,5 @@ assert "Demande : salut | Réponse : bonjour" in server.context()
 assert server.handle_text("fin de session")["ui"] == "end" and not server.history
 assert server.handle_text("efface l'écran")["ui"] == "clear"
 st = server.status()
-assert set(st) == {"engine", "vault", "skills", "notes", "running", "jobs", "system"} and set(st["notes"]) == {"raw", "wiki", "outputs"} and set(st["system"]) >= {"cpu", "ram", "disk", "net_down", "net_up"}
+assert set(st) == {"engine", "vault", "skills", "notes", "running", "jobs", "silent", "system"} and set(st["notes"]) == {"raw", "wiki", "outputs"} and set(st["system"]) >= {"cpu", "ram", "disk", "net_down", "net_up"}
 print("server ok")
