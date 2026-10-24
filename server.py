@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import github
 import icloud
 import quick
 import router
@@ -38,6 +39,7 @@ ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source 
 
 jobs = {}
 history = deque(maxlen=6)  # last (request, reply) pairs: gives Jarvis the thread of the conversation
+power = {"cmd": None, "t": 0.0}  # reboot/shutdown waiting for "valide" (60 s)
 pending = None  # an email draft waiting for the user to say "valide"
 agenda_down = 0.0  # when EventKit last failed
 silent = False  # meeting mode: text only, shared by every device
@@ -186,6 +188,16 @@ def system(cmd):
     if cmd == "date":
         d = date.today()
         return {"tier": 1, "say": f"Nous sommes {icloud.DAYS[d.weekday()]} {d.day} {icloud.MONTHS[d.month - 1]}, monsieur."}
+    if cmd == "sleep":
+        threading.Timer(4, subprocess.run, [["pmset", "sleepnow"]]).start()  # after the answer has been sent
+        return {"tier": 1, "say": "Je mets le Mac en veille, monsieur. À tout à l'heure."}
+    if cmd in ("reboot", "shutdown"):
+        power["cmd"], power["t"] = cmd, time.time()
+        return {"tier": 1, "say": f"{'Redémarrer' if cmd == 'reboot' else 'Éteindre'} le Mac mini, monsieur ? Dites « valide » pour confirmer."}
+    if cmd == "confirm" and power["cmd"] and time.time() - power["t"] < 60:
+        what, power["cmd"] = power["cmd"], None
+        threading.Timer(4, subprocess.run, [["osascript", "-e", f'tell application "System Events" to {"restart" if what == "reboot" else "shut down"}']]).start()
+        return {"tier": 1, "say": "Entendu, monsieur. Redémarrage dans quelques secondes." if what == "reboot" else "Entendu, monsieur. Extinction dans quelques secondes. Bonne soirée."}
     if cmd == "end":
         return {"tier": 1, "say": "À bientôt, monsieur.", "ui": "end"}
     if cmd == "clear":
@@ -231,6 +243,12 @@ def route(text):
         return {"tier": 1, "say": say}
     if target:  # never hand "open X" to an LLM job: jobs have no shell, so it could only fail with a confusing "approval" message
         return {"tier": 1, "say": f"Je ne trouve pas {target} sur ce Mac, monsieur."}
+    gdays = router.github_days(text)
+    if gdays:
+        try:
+            return {"tier": 1, "say": github.spoken(gdays)}
+        except Exception:  # gh missing, logged out or offline
+            return {"tier": 1, "say": "Je n'arrive pas à joindre GitHub, monsieur."}
     day = router.agenda_day(text)
     if day is not None and (res := agenda_say(day)):
         return res

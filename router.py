@@ -21,6 +21,9 @@ SYSTEM = {
     "voice": re.compile(r"\b(mode (vocal|normal)|reprends la voix|r[ée]union (termin[ée]e|finie)|fin de (la )?r[ée]union|tu peux parler)\b", re.I),
     "time": re.compile(r"\bquel(?:le)? heure\b|\bil est quelle heure\b", re.I),
     "date": re.compile(r"\bquel jour (sommes|est)[- ]|\bquelle est la date\b|\bon est quel jour\b", re.I),
+    "reboot": re.compile(r"\b(red[ée]marre|reboot|relance)\b.*\b(mac|ordinateur|machine)\b|\bred[ée]marre[- ]toi\b", re.I),
+    "shutdown": re.compile(r"\b([ée]teins|arr[êe]te)\b.*\b(mac|ordinateur|machine)\b|\b[ée]teins[- ]toi\b", re.I),
+    "sleep": re.compile(r"\b(mets?|passe)\b.*\b(mac|ordinateur|machine)\b.*\b(veille|dormir)\b|\bmets[- ]toi en veille\b", re.I),
     "confirm": re.compile(r"^\W*(valide|c'est bon,? envoie|envoie[- ]le)\b", re.I),
 }
 
@@ -52,6 +55,16 @@ ALIASES = {"chrome": "google chrome", "code": "visual studio code", "vs code": "
 
 def system_command(text):
     return next((k for k, rx in SYSTEM.items() if rx.search(text)), None)
+
+# "mon activité de code aujourd'hui / cette semaine": answered from the GitHub CLI. Returns days (1 or 7) or None.
+GITHUB = re.compile(r"\bgithub\b|\bmes (commits|pushs?)\b|\bcombien de (commits|pushs?)\b|\bactivit[ée]\b.*\b(code|coding|d[ée]veloppement)\b|\bcod[ée]\b.*\b(aujourd'hui|semaine)\b", re.I)
+
+
+def github_days(text):
+    if not GITHUB.search(text):
+        return None
+    return 7 if re.search(r"\bsemaine\b|\b7 jours\b", text, re.I) else 1
+
 
 OPEN = re.compile(
     r"\bouvr(?:e|es|ez)(?:-moi|\s+moi)?\s+(?:l'application\s+|l'appli\s+|l'|le\s+|la\s+|les\s+|mon\s+|ma\s+|mes\s+)?"

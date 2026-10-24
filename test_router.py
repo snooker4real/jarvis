@@ -44,3 +44,11 @@ assert system_command("passe en mode silencieux") == "silent" and system_command
 assert system_command("reprends la voix") == "voice" and system_command("quelle heure est-il ?") == "time"
 assert system_command("quel heure est-il") == "time" and system_command("quel jour sommes-nous") == "date" and system_command("ouvre Discord") is None
 print("router wake/agenda ok")
+
+from router import github_days
+assert system_command("redémarre le mac mini") == "reboot" and system_command("éteins l'ordinateur") == "shutdown"
+assert system_command("mets le Mac en veille") == "sleep" and system_command("mets-toi en veille") == "sleep"
+assert system_command("éteins la lumière") is None
+assert github_days("quelle est mon activité de code aujourd'hui") == 1 and github_days("mes commits de la semaine") == 7
+assert github_days("quel temps fait-il") is None
+print("router power/github ok")

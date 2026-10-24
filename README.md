@@ -125,3 +125,8 @@ MIT
 ```
 
 To start it at login, copy the server's LaunchAgent and point it at `ears.py`. The wake word model is English-trained: say "Hey Jarvis", then speak French.
+
+## GitHub activity and power commands
+
+- "Quelle est mon activité de code aujourd'hui ?" / "mes commits de la semaine": `github.py` reads your pushes (private repos included) and open pull requests through the logged-in `gh` CLI, and speaks a summary. Needs `gh auth login`; no token is stored by Jarvis.
+- "Mets le Mac en veille" sleeps right away. "Redémarre le Mac" / "Éteins le Mac" ask for confirmation first: say "valide" within 60 seconds.
