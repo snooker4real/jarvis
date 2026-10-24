@@ -85,6 +85,12 @@
   .s-running { color:var(--gold); animation: blink 1s infinite; } .s-done { color:var(--ok); } .s-error { color:var(--err); }
   @keyframes blink { 50% { opacity:.3; } }
   .empty { color:var(--dim); }
+  .pcard { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; } .pcard:last-child { border-bottom:0; }
+  .pcard .meta { color:var(--dim); font-size:.9em; }
+  .pcard a { color:var(--ui); } .pcard .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
+  .pcard .acts button { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
+  .pcard .acts button:hover { border-color:var(--ui); } .pcard.done .nm { text-decoration:line-through; color:var(--dim); }
+  .ph { margin:8px 0 2px; color:var(--dim); text-transform:uppercase; letter-spacing:.14em; font-size:.8em; }
 
   #viewerPanel { position:absolute; inset:14px 14px 56px; background:rgba(3,11,20,.94); z-index:3; overflow:auto; }
   #viewerPanel.hidden { display:none; }
@@ -198,6 +204,7 @@
     </div>
 
     <div class="col">
+      <section class="panel grow"><h2>Prospection</h2><div id="prosp"></div></section>
       <section class="panel grow"><h2>Tâches</h2><div id="jobs"></div></section>
       <section class="panel grow"><h2>Rapports</h2><div id="outputs"></div></section>
     </div>
@@ -370,6 +377,39 @@ async function refresh() {
   }) : [el("div", "empty", "Aucune tâche.")]));
   $("outputs").replaceChildren(...(outs.length ? outs.map((o) => { const d = el("div", "item", o.name); d.onclick = () => show(o.path); return d; })
     : [el("div", "empty", "Aucun rapport.")]));
+}
+
+// Prospecting todo from the Restaus repo: the day's tour, follow-ups, and the sites kept in reserve.
+const ST = ["visité", "signé", "refus"];
+function pcard(c) {
+  const d = el("div", "pcard" + (c.statut === "prêt" ? "" : " done"));
+  const nm = el("div"); nm.append(el("b", "nm", c.nom), el("span", "meta", ` — ${c.commune}${c.note ? ` · ${c.note}★ (${c.avis})` : ""}`));
+  const meta = el("div", "meta", [c.quand, c.statut !== "prêt" ? c.statut : ""].filter(Boolean).join(" · "));
+  const links = el("div", "meta");
+  const link = (href, txt) => { const a = el("a", null, txt); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+  if (c.maquette) links.append(link(c.maquette, "maquette"));
+  if (c.telephone) links.append(" · ", link("tel:" + c.telephone.replace(/\s/g, ""), c.telephone));
+  if (c.lien_google) links.append(" · ", link(c.lien_google, "Maps"));
+  const acts = el("div", "acts");
+  for (const st of ST) if (st !== c.statut) {
+    const b = el("button", null, st);
+    b.onclick = async () => { b.disabled = true; await post("/api/prospect", JSON.stringify({ slug: c.slug, statut: st })); prospects(); };
+    acts.append(b);
+  }
+  d.append(nm, meta, links, acts);
+  return d;
+}
+async function prospects() {
+  let s; try { s = await get("/api/prospects"); } catch (e) { s = null; }
+  const box = $("prosp");
+  if (!s || s.error) return box.replaceChildren(el("div", "empty", "Prospection indisponible."));
+  const c = s.counts, done = (c["visité"] || 0) + (c["signé"] || 0) + (c.refus || 0);
+  const sec = (title, list, empty) => [el("div", "ph", title), ...(list.length ? list.map(pcard) : [el("div", "empty", empty)])];
+  box.replaceChildren(
+    el("div", "meta", `${done} prospecté${done > 1 ? "s" : ""} · ${c["signé"] || 0} signé · ${s.reserve.length + s.tour.filter((t) => t.statut === "prêt").length} sites prêts`),
+    ...sec(`Tournée du ${s.day ? s.day.slice(8) + "/" + s.day.slice(5, 7) : "jour"}`, s.tour, "Pas de tournée."),
+    ...sec("À relancer", s.followup, "Personne à relancer."),
+    ...(s.reserve.length ? [(() => { const d = el("details"); d.append(el("summary", "ph", `En réserve (${s.reserve.length})`), ...s.reserve.map(pcard)); return d; })()] : []));
 }
 
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
@@ -625,6 +665,7 @@ requestAnimationFrame(frame);
 
 refresh(); status();
 setInterval(refresh, 3000);
+prospects(); setInterval(prospects, 60000);
 setInterval(status, 2000);
 </script>
 </body>

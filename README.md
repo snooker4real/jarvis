@@ -83,6 +83,7 @@ Useful options:
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
 | `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
+| `JARVIS_RESTAUS` | Path of the Restaus prospecting repo (default `~/Restaurants/Restaus`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
 
@@ -130,3 +131,7 @@ To start it at login, copy the server's LaunchAgent and point it at `ears.py`. T
 
 - "Quelle est mon activité de code aujourd'hui ?" / "mes commits de la semaine": `github.py` reads your pushes (private repos included) and open pull requests through the logged-in `gh` CLI, and speaks a summary. Needs `gh auth login`; no token is stored by Jarvis.
 - "Mets le Mac en veille" sleeps right away. "Redémarre le Mac" / "Éteins le Mac" ask for confirmation first: say "valide" within 60 seconds.
+
+## Restaurant prospecting
+
+Jarvis reads a separate prospecting repo (a daily job finds restaurants without a website, builds a mockup site for each and writes a tour). The dashboard has a **Prospection** panel: today's tour with the mockup, phone and Maps links, a follow-up list, the sites kept in reserve, and one-click statuses (visité, signé, refus). By voice: "ma tournée du jour", "ma todo de prospection", "marque Grand Bol comme visité". Statuses are written through the repo's own `prospection.py statut` command, so its CSV and GitHub sync stay consistent.

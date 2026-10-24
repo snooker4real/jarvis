@@ -66,6 +66,22 @@ def github_days(text):
     return 7 if re.search(r"\bsemaine\b|\b7 jours\b", text, re.I) else 1
 
 
+# restaurant prospecting (restaus.py): ("mark", name, status) | ("tour",) | ("todo",) | None
+MARK = re.compile(r"\b(?:marque|passe|mets)\s+(.+?)\s+(?:comme|en)\s+(visit[ée]e?|sign[ée]e?|refus[ée]e?)\b|\bj'ai\s+(visit[ée]|prospect[ée])\s+(.+?)[.!?\s]*$", re.I)
+TOUR = re.compile(r"\bma tourn[ée]e\b|\btourn[ée]e du jour\b|\bquels? restaus? (?:je dois|dois-je) (?:visiter|voir)\b", re.I)
+TODO = re.compile(r"\bprospection\b|\bmes prospects\b|\b(?:todo|to-do|liste)\b.*\b(?:prospect|restau)", re.I)
+
+
+def prospect_cmd(text):
+    if m := MARK.search(text):
+        name, word = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), "visité")
+        word = word.lower()
+        return ("mark", name.strip(), "signé" if word.startswith("sign") else "refus" if word.startswith("refus") else "visité")
+    if TOUR.search(text):
+        return ("tour",)
+    return ("todo",) if TODO.search(text) else None
+
+
 OPEN = re.compile(
     r"\bouvr(?:e|es|ez)(?:-moi|\s+moi)?\s+(?:l'application\s+|l'appli\s+|l'|le\s+|la\s+|les\s+|mon\s+|ma\s+|mes\s+)?"
     r"(.+?)(?:\s+(?:sur|dans|en)\s.*)?[.!?\s]*$", re.I)

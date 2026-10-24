@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 import github
 import icloud
 import quick
+import restaus
 import router
 import sysinfo
 
@@ -230,6 +231,21 @@ def handle_text(text):
     return res
 
 
+def prospect_say(pc):
+    try:
+        if pc[0] == "tour":
+            return {"tier": 1, "say": restaus.spoken_tour()}
+        if pc[0] == "todo":
+            return {"tier": 1, "say": restaus.spoken_todo()}
+        p = restaus.find(pc[1])
+        if not p:
+            return {"tier": 1, "say": f"Je ne trouve pas un restaurant unique nommé {pc[1]}, monsieur."}
+        restaus.set_status(p["slug"], pc[2])
+        return {"tier": 1, "say": f"{p['nom']} est noté comme {pc[2]}, monsieur."}
+    except Exception:  # repo missing, git sync failed
+        return {"tier": 1, "say": "Je n'arrive pas à lire ou mettre à jour la prospection, monsieur."}
+
+
 def route(text):
     cmd = router.system_command(text)
     if cmd:
@@ -243,6 +259,8 @@ def route(text):
         return {"tier": 1, "say": say}
     if target:  # never hand "open X" to an LLM job: jobs have no shell, so it could only fail with a confusing "approval" message
         return {"tier": 1, "say": f"Je ne trouve pas {target} sur ce Mac, monsieur."}
+    if pc := router.prospect_cmd(text):
+        return prospect_say(pc)
     gdays = router.github_days(text)
     if gdays:
         try:
@@ -307,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(body)
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+                  "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
         if self.path in routes:
             return self.send_json(routes[self.path]())
         self.send_json({"error": "not found"}, 404)
@@ -345,6 +363,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/prospect":
+                restaus.set_status(data.get("slug"), data.get("statut"))
+                return self.send_json(restaus.summary())
             if self.path == "/api/say":
                 job = jobs.get(data.get("job"))
                 if not job or job["status"] == "running":

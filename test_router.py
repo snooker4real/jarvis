@@ -52,3 +52,10 @@ assert system_command("éteins la lumière") is None
 assert github_days("quelle est mon activité de code aujourd'hui") == 1 and github_days("mes commits de la semaine") == 7
 assert github_days("quel temps fait-il") is None
 print("router power/github ok")
+
+from router import prospect_cmd
+assert prospect_cmd("marque Café de l'Ouest comme visité") == ("mark", "Café de l'Ouest", "visité")
+assert prospect_cmd("passe Grand Bol en signé") == ("mark", "Grand Bol", "signé") and prospect_cmd("j'ai visité Le 62.") == ("mark", "Le 62", "visité")
+assert prospect_cmd("quelle est ma tournée du jour") == ("tour",) and prospect_cmd("ma todo de prospection") == ("todo",)
+assert prospect_cmd("ouvre Discord") is None and prospect_cmd("quelle heure est-il") is None
+print("router prospect ok")
