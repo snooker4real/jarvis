@@ -1,4 +1,4 @@
-"""One-time pairing for home.py. `pair_home.py tv` (accept "Jarvis" on the TV screen) and
+"""One-time pairing for home.py. `pair_home.py tv` (accept "Jarvis Mac" on the TV screen) and
 `pair_home.py atv` (type the PIN the Apple TV shows, twice: Companion, then AirPlay). Creates ~/.jarvis-home.json if missing."""
 import asyncio
 import json
@@ -17,7 +17,7 @@ def save(c):
 
 def pair_tv(c):
     from samsungtvws import SamsungTVWS
-    tv = SamsungTVWS(host=c["tv"]["ip"], port=8002, token_file=str(home.TV_TOKEN), name="Jarvis", timeout=60)
+    tv = SamsungTVWS(host=c["tv"]["ip"], port=8002, token_file=str(home.TV_TOKEN), name=home.TV_NAME, timeout=60)
     tv.open()  # the TV shows "Autoriser ?": the token arrives once you accept
     tv.close()
     print("TV paired")

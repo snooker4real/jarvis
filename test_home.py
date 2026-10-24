@@ -6,6 +6,11 @@ names = ["Cinéma mode", "Mode lecture", "Lire sur le HomePod", "Mode nuit"]
 assert home.find_shortcut("cinema mode", names) == "Cinéma mode" and home.find_shortcut("lire homepod", names) == "Lire sur le HomePod"
 assert home.find_shortcut("mode", names) is None and home.find_shortcut("zzz", names) is None  # ambiguous or unknown: never guess
 
+import tempfile
+from pathlib import Path
+home.TV_TOKEN = Path(tempfile.mkdtemp(), "token")  # not there yet: no pairing, no connection (it would pop "Autoriser ?" on the TV)
+assert home.do("tv", "vol", 3) == home.NO_TV and home.do("tv", "app", "netflix") == home.NO_TV
+home.TV_TOKEN.write_text("t")
 keys, ran = [], []
 home.tv_key = lambda *k, times=1: keys.append((k, times))
 home.cfg = lambda: {"tv": {"ip": "x", "macs": []}, "atv": {"ip": "y", "credentials": {}}, "homepod": {"ip": "z"}, "shortcuts": ["Cinéma mode"]}

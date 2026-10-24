@@ -19,6 +19,7 @@ from pathlib import Path
 from hue import norm
 
 CFG = Path(os.environ.get("JARVIS_HOME", Path.home() / ".jarvis-home.json"))
+TV_NAME = "Jarvis Mac"  # a new name starts fresh: the TV remembers a refused "Jarvis" and stays silent about it
 TV_TOKEN = CFG.with_name(".jarvis-tv-token")  # the TV hands it out once you accept "Jarvis" on its screen
 # apps by spoken name: Samsung app ids and Apple TV bundle ids
 TV_APPS = {"netflix": "11101200001", "youtube": "111299001912", "prime": "3201512006785", "disney": "3201901017640",
@@ -38,9 +39,19 @@ def cfg():
 
 # ---------- Samsung TV (its websocket remote API on port 8002)
 
-def tv_key(*keys, times=1):
+NO_TV = "La télé n'est pas appairée avec Jarvis, monsieur."
+
+
+def tv_client():
+    """No token yet means no pairing: connecting anyway would pop "Autoriser ?" on the screen at every button press."""
+    if not TV_TOKEN.exists():
+        raise PermissionError(NO_TV)
     from samsungtvws import SamsungTVWS
-    tv = SamsungTVWS(host=cfg()["tv"]["ip"], port=8002, token_file=str(TV_TOKEN), name="Jarvis", timeout=5)
+    return SamsungTVWS(host=cfg()["tv"]["ip"], port=8002, token_file=str(TV_TOKEN), name=TV_NAME, timeout=5)
+
+
+def tv_key(*keys, times=1):
+    tv = tv_client()
     try:
         for k in keys:
             tv.send_key(k, times=times)
@@ -81,6 +92,8 @@ def wake_tv():
 
 
 def tv(action, arg=None):
+    if action != "on" and not TV_TOKEN.exists():
+        return NO_TV
     if action == "on":
         return "La télé est allumée, monsieur." if tv_on() or wake_tv() else "La télé ne répond pas, monsieur."
     if not tv_on():
@@ -105,8 +118,7 @@ def tv(action, arg=None):
         return "Chaîne changée, monsieur."
     if action == "app":
         app_id = TV_APPS[arg]  # unknown name: KeyError before any connection
-        from samsungtvws import SamsungTVWS
-        t = SamsungTVWS(host=cfg()["tv"]["ip"], port=8002, token_file=str(TV_TOKEN), name="Jarvis", timeout=5)
+        t = tv_client()
         try:
             t.run_app(app_id)
         finally:
