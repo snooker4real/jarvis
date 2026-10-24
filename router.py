@@ -85,15 +85,18 @@ def prospect_cmd(text):
 # Hue lights (hue.py): ("off",) | ("on",) | ("scene", key) | ("level", pct | "+" | "-") | None
 LIGHT = re.compile(r"\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bampoules?\b|\bsalon\b|\bcuisine\b|\bchambre\b|\btoilettes?\b", re.I)
 SCENE_WORDS = [  # keys match hue.SCENES
-    ("film", r"films?|s[ée]ries?|cin[ée]ma?|netflix"), ("coder", r"cod(?:er|ing|e)|programm\w+|travail(?:ler)?|concentration"),
+    ("film", r"films?|s[ée]ries?|cin[ée](?:ma)?|netflix"), ("coder", r"cod(?:er|ing|e)|programm\w+|travail(?:ler)?|concentration"),
     ("jeux", r"jeux?|jouer|gaming|gamer|console"), ("lecture", r"lire|lecture"), ("detente", r"d[ée]tente|d[ée]tendre|relax\w*"),
     ("nuit", r"nuit|dormir|sommeil"), ("plein", r"plein feu|pleine lumi[èe]re|[àa] fond")]
-SCENE_CTX = re.compile(r"\bsc[èe]ne\b|\bambiance\b|\bmode\b|\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b", re.I)
+SCENE_CTX = re.compile(r"\bsc[èe]nes?\b|\bambiances?\b|\bmode\b|\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bsoir[ée]e\b|\bs[ée]ance\b|\bsession\b"
+                       r"|\bje (?:vais|veux|vas) (?:regarder|jouer|coder|programmer|travailler|lire|dormir|me (?:d[ée]tendre|coucher))\b", re.I)
 
 
 def light_cmd(text):
     if not LIGHT.search(text) and not SCENE_CTX.search(text):
         return None
+    if re.search(r"\bsession\b", text, re.I) and not re.search(r"\bsession\b.*\b(?:film|s[ée]rie|jeu|jeux|code|coding|lecture)", text, re.I):
+        return None  # "fin de session" is not a scene
     if re.search(r"\b[ée]teins?\b|\bcoupe\b", text, re.I) and LIGHT.search(text):
         return ("off",)
     if SCENE_CTX.search(text) or (LIGHT.search(text) and re.search(r"\b(?:mets|passe)\b", text, re.I)):

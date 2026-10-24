@@ -11,7 +11,6 @@ import unicodedata
 from pathlib import Path
 
 CFG = Path(os.environ.get("JARVIS_HUE", Path.home() / ".jarvis-hue.json"))
-DEFAULT_ROOM = os.environ.get("JARVIS_HUE_ROOM", "salon")
 
 # ct is in mireds (153 cold ... 500 warm), bri 1..254, xy is a CIE colour.
 SCENES = {
@@ -47,13 +46,13 @@ def rooms():
             for i, g in api("GET", "/groups").items() if g["type"] == "Room"]
 
 
-def pick(text, all_rooms, fallback="default"):
-    """Rooms named in the sentence; everywhere for "partout / toutes"; else the default room (or everywhere when fallback is "all")."""
+def pick(text, all_rooms):
+    """Rooms named in the sentence; every room otherwise (scenes and switches handle the whole flat unless told a room)."""
     t = norm(text)
     if re.search(r"\bpartout\b|\btoutes?\b|\btout(?:e)? la maison\b", t):
         return all_rooms
     named = [r for r in all_rooms if re.search(rf"\b{re.escape(r['key'])}s?\b", t)]
-    return named or (all_rooms if fallback == "all" else [r for r in all_rooms if r["key"] == DEFAULT_ROOM][:1])
+    return named or all_rooms
 
 
 def act(room_ids, state):
@@ -88,7 +87,7 @@ def apply(room, on=None, level=None, scene=None):
 def spoken(cmd, text):
     """cmd comes from router.light_cmd: ("off",) | ("on",) | ("scene", key) | ("level", pct|"+"|"-")."""
     rs = rooms()
-    targets = pick(text, rs, "all" if cmd[0] == "off" else "default")  # "éteins la lumière" turns everything off
+    targets = pick(text, rs)
     if not targets:
         return "Je ne trouve pas cette pièce, monsieur."
     everywhere = len(targets) == len(rs) and len(rs) > 1
