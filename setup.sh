@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Install Jarvis: Python env, Kokoro voice models, vault, Obsidian plugin. Safe to re-run.
+set -euo pipefail
+cd "$(dirname "$0")"
+VAULT="${JARVIS_VAULT:-$HOME/Documents/Jarvis Vault}"
+KOKORO="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+
+[ -d .venv ] || python3.13 -m venv .venv
+.venv/bin/pip install -q -r requirements.txt
+
+mkdir -p bin models
+# read-only calendar reader (needs Xcode command line tools); without it the agenda falls back to slower AppleScript
+swiftc -O -o bin/agenda agenda.swift || echo "swiftc indisponible : l'agenda iCloud utilisera AppleScript (plus lent)"
+for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+  [ -f "models/$f" ] || curl -fL --progress-bar -o "models/$f" "$KOKORO/$f"
+done
+
+# -n: never overwrite notes or skills already in the vault
+mkdir -p "$VAULT"
+cp -Rn vault-template/. "$VAULT/" || true  # exits 1 when it skips existing files
+
+mkdir -p "$VAULT/.obsidian/plugins"
+# copy, not symlink: iCloud / Obsidian Sync do not follow links (re-run setup.sh after editing the plugin)
+rm -rf "$VAULT/.obsidian/plugins/jarvis"; mkdir "$VAULT/.obsidian/plugins/jarvis"
+cp obsidian-plugin/{manifest.json,main.js,styles.css} "$VAULT/.obsidian/plugins/jarvis/"
+# phone access: JARVIS_PHONE_URL=https://my-mac.my-tailnet.ts.net ./setup.sh
+[ -z "${JARVIS_PHONE_URL:-}" ] || sed -i '' "s|https://YOUR-MAC.your-tailnet.ts.net|$JARVIS_PHONE_URL|" "$VAULT/.obsidian/plugins/jarvis/main.js"
+
+echo "OK. Lance : .venv/bin/python server.py  puis ouvre http://127.0.0.1:8765"
+echo "Obsidian : ouvre le vault « $VAULT », active les plugins communautaires puis « Jarvis »."

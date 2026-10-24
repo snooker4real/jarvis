@@ -1,0 +1,6 @@
+.venv/
+models/
+__pycache__/
+.DS_Store
+bin/
+IMG_*.JPG

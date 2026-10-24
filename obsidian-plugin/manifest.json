@@ -1,0 +1,9 @@
+{
+  "id": "jarvis",
+  "name": "Jarvis",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Dashboard Jarvis : skills, voix et rapports, via le serveur local.",
+  "author": "jo",
+  "isDesktopOnly": false
+}

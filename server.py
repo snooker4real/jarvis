@@ -1,0 +1,296 @@
+"""Jarvis backend: one local API for the web dashboard and the Obsidian plugin."""
+import base64
+import json
+import os
+import random
+import re
+import subprocess
+import threading
+import time
+import uuid
+from collections import deque
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import icloud
+import router
+import sysinfo
+
+ROOT = Path(__file__).parent
+VAULT = Path(os.environ.get("JARVIS_VAULT", Path.home() / "Documents" / "Jarvis Vault"))
+ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex
+PORT = int(os.environ.get("JARVIS_PORT", "8765"))
+ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+if os.environ.get("JARVIS_HOST"):  # e.g. the Tailscale name when exposed with `tailscale serve`
+    ALLOWED_HOSTS.add(os.environ["JARVIS_HOST"])
+GMAIL, CAL = "mcp__claude_ai_Gmail__", "mcp__claude_ai_Google_Calendar__"
+CLAUDE_TOOLS = (  # no Bash and no send tool on purpose: sending needs the "valide" confirmation job
+    ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]
+    + [GMAIL + t for t in ("search_threads", "get_thread", "get_message", "get_draft", "list_drafts", "create_draft")]
+    + [CAL + t for t in ("list_events", "search_events", "get_event", "list_calendars", "suggest_time")]
+)
+SEND_TOOL = GMAIL + "send_message"
+REPEATABLE = {"linkedin-post"}  # a new request means a new topic: never answer with today's old note
+ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source each skill refreshes right before it runs
+
+jobs = {}
+history = deque(maxlen=6)  # last (request, reply) pairs: gives Jarvis the thread of the conversation
+pending = None  # an email draft waiting for the user to say "valide"
+_voice = None
+
+
+def work_cmd(prompt, extra=()):
+    if ENGINE == "codex":
+        return ["codex", "exec", "--sandbox", "workspace-write", prompt]
+    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *CLAUDE_TOOLS, *extra]
+
+
+def context():
+    if not history:
+        return ""
+    return "Contexte récent :\n" + "\n".join(f"- Demande : {q} | Réponse : {a}" for q, a in history) + "\n\n"
+
+
+def ask_quick(prompt):
+    cmd = ["codex", "exec", prompt] if ENGINE == "codex" else ["claude", "-p", "--model", "haiku", prompt]
+    return subprocess.run(cmd, cwd=VAULT, capture_output=True, text=True, timeout=120).stdout
+
+
+def skill_prompt(skill, request=""):
+    if ENGINE == "codex":
+        return f"Suis les instructions de .claude/skills/{skill}/SKILL.md. Demande : {request}".strip()
+    return f"/{skill} {request}".strip()
+
+
+def start_job(label, prompt, extra=()):
+    global pending
+    job_id = uuid.uuid4().hex[:8]
+    jobs[job_id] = {"id": job_id, "label": label, "status": "running", "output": "", "started": time.time(), "announced": False}
+
+    def run():
+        global pending
+        try:
+            if label in ICLOUD_SKILLS:
+                icloud.collect(VAULT, ICLOUD_SKILLS[label])
+            p = subprocess.run(work_cmd(prompt, extra), cwd=VAULT, capture_output=True, text=True, timeout=1800)
+            out = (p.stdout or p.stderr)[-4000:]
+            jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
+            m = re.search(r"BROUILLON_PRET:\s*([A-Za-z0-9_-]{1,64})", out)  # the id is validated: it ends up in a later prompt
+            if m:
+                pending = {"draft": m.group(1), "label": label, "t": time.time()}
+        except Exception as e:  # timeout or missing CLI: surface it in the jobs panel
+            jobs[job_id].update(status="error", output=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return job_id
+
+
+def list_skills():
+    out = []
+    for f in sorted((VAULT / ".claude" / "skills").glob("*/SKILL.md")):
+        desc = next((l.split(":", 1)[1].strip() for l in f.read_text().splitlines() if l.startswith("description:")), "")
+        out.append({"name": f.parent.name, "description": desc})
+    return out
+
+
+def list_outputs(limit=20):
+    files = sorted((VAULT / "outputs").glob("*.md"), key=lambda f: f.stat().st_mtime, reverse=True)[:limit]
+    return [{"name": f.stem, "path": str(f.relative_to(VAULT)), "content": f.read_text()} for f in files]
+
+
+def status():
+    notes = {d: sum(1 for _ in (VAULT / d).rglob("*.md")) for d in ("raw", "wiki", "outputs")}
+    return {"engine": ENGINE, "vault": VAULT.name, "skills": len(list_skills()), "notes": notes,
+            "running": sum(j["status"] == "running" for j in jobs.values()), "jobs": len(jobs), "system": dict(sysinfo.latest)}
+
+
+APP_DIRS = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
+SITES = {  # web services that have no desktop app; extend as needed
+    "instagram": "https://www.instagram.com", "linkedin": "https://www.linkedin.com",
+    "youtube": "https://www.youtube.com", "emails": "https://mail.google.com", "mails": "https://mail.google.com",
+    "gmail": "https://mail.google.com", "mail": "https://mail.google.com", "calendrier": "https://calendar.google.com",
+}
+
+
+def open_thing(name):
+    """Open an installed app (exact name match) or a known site. No shell: name never reaches a command line."""
+    for d in APP_DIRS:
+        for app in d.glob("*.app"):
+            if app.stem.lower() == name:
+                subprocess.run(["open", "-a", str(app)])
+                return True
+    if name in SITES:
+        subprocess.run(["open", SITES[name]])
+        return True
+    return False
+
+
+def butler(plain, ironic, pique):
+    """JARVIS's dry wit: 90% courteous, 8% discreet irony, 2% a well-placed barb."""
+    return random.choices([plain, random.choice(ironic), random.choice(pique)], weights=[90, 8, 2])[0]
+
+
+def summary(job):
+    """What Jarvis says when a job ends: the first two sentences of its final message, cleaned for speech."""
+    if job["status"] == "error":
+        return f"La tâche {job['label']} a échoué, monsieur."
+    text = re.sub(r"\s+", " ", re.sub(r"https?://\S+|[`*_#>|]", "", job["output"])).strip()
+    done = f"{job['label']} est terminé" if job["label"] in {k["name"] for k in list_skills()} else "C'est terminé"  # free requests have no short name
+    return f"{done}, monsieur. " + " ".join(re.split(r"(?<=[.!?])\s+", text)[:2])[:300]
+
+
+def latest_html():
+    files = sorted((VAULT / "outputs").glob("*.html"), key=lambda f: f.stat().st_mtime, reverse=True)
+    return files[0] if files else None
+
+
+def system(cmd):
+    global pending
+    if cmd == "end":
+        return {"tier": 1, "say": "À bientôt, monsieur.", "ui": "end"}
+    if cmd == "clear":
+        for k in [k for k, j in jobs.items() if j["status"] != "running"]:
+            del jobs[k]
+        return {"tier": 1, "say": "Tout est effacé, monsieur.", "ui": "clear"}
+    if cmd == "html":
+        f = latest_html()
+        if not f:
+            return {"tier": 1, "say": "Je ne trouve aucun fichier HTML dans outputs, monsieur."}
+        subprocess.run(["open", "-a", "Google Chrome", str(f)])
+        return {"tier": 1, "say": f"{f.stem} est ouvert dans Chrome, monsieur."}
+    # confirm: the only way an email leaves; a fresh pending draft and a dedicated job that alone may send
+    if not pending or time.time() - pending["t"] > 600:
+        pending = None
+        return {"tier": 1, "say": "Rien en attente de validation, monsieur."}
+    job = start_job("envoi " + pending["label"],
+                    f"Lis le brouillon Gmail d'id {pending['draft']} avec get_draft, envoie-le tel quel avec send_message, "
+                    "puis termine par une phrase de confirmation.", extra=[SEND_TOOL])
+    pending = None
+    return {"tier": 1, "say": "Entendu, monsieur. J'envoie.", "job": job}
+
+
+def handle_text(text):
+    res = route(text)
+    if res.get("ui") == "end":
+        history.clear()
+    else:
+        history.append((text[:200], res.get("say", "")[:200]))
+    return res
+
+
+def route(text):
+    cmd = router.system_command(text)
+    if cmd:
+        return system(cmd)
+    target = router.open_target(text)
+    target = router.ALIASES.get(target, target)
+    if target and open_thing(target):
+        say = butler(f"{target.capitalize()} est ouvert, monsieur.",
+                     [f"{target.capitalize()} est ouvert, monsieur. Votre configuration est en place."],
+                     [f"{target.capitalize()} est ouvert. Je précise, au cas où vous douteriez de l'écran."])
+        return {"tier": 1, "say": say}
+    skill = router.rule_match(text)
+    if skill:
+        today = VAULT / "outputs" / f"{date.today()}-{skill}.md"
+        if today.exists() and skill not in REPEATABLE:
+            say = butler(f"Voici {skill}, monsieur.",
+                         ["Le voici, monsieur, exactement là où il était hier."],
+                         ["Voici, monsieur. Vous aviez déjà demandé ceci ce matin, mais je ne juge pas."])
+            return {"tier": 1, "skill": skill, "say": say, "open": str(today.relative_to(VAULT))}
+        say = butler(f"Je lance {skill}, monsieur.",
+                     ["Immédiatement, monsieur, dans la mesure où l'ordinateur y consent."],
+                     ["Avec plaisir, monsieur. Je n'avais de toute façon rien d'autre de prévu."])
+        return {"tier": 1, "skill": skill, "say": say, "job": start_job(skill, skill_prompt(skill, text))}
+    r = router.classify(context() + "Demande actuelle : " + text, ask_quick)
+    if r["tier"] == 2:
+        return {"tier": 2, "p": r["p"], "say": r["answer"]}
+    say = butler("C'est lancé, monsieur. Je vous préviens dès que c'est prêt.",
+                 ["C'est lancé, monsieur. Je me permets de supposer que c'était pour hier."],
+                 ["C'est lancé. Je vous déconseille de fixer l'écran : cela ne l'accélère pas."])
+    return {"tier": 3, "p": r["p"], "say": say, "job": start_job(text[:60], context() + text)}
+
+
+def voice():
+    global _voice
+    if _voice is None:
+        import voice as v  # heavy: loads Whisper and Kokoro
+        _voice = v
+    return _voice
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send_json(self, data, code=200):
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def guard(self):
+        # Blocks DNS rebinding (Host) and cross-site POSTs (custom header forces a CORS preflight we never answer).
+        if self.headers.get("Host") not in ALLOWED_HOSTS:
+            return False
+        return self.command == "GET" or self.headers.get("X-Jarvis") == "1"
+
+    def do_GET(self):
+        if not self.guard():
+            return self.send_json({"error": "forbidden"}, 403)
+        if self.path == "/":
+            body = (ROOT / "web" / "index.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
+                  "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+        if self.path in routes:
+            return self.send_json(routes[self.path]())
+        self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        if not self.guard():
+            return self.send_json({"error": "forbidden"}, 403)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            if self.path == "/api/voice":
+                text = voice().transcribe(body)
+                if not text:
+                    return self.send_json({"text": "", "say": "Je n'ai rien entendu."})
+                res = {"text": text, **handle_text(text)}
+                res["audio"] = base64.b64encode(voice().speak(res["say"])).decode()
+                return self.send_json(res)
+            data = json.loads(body or b"{}")
+            if self.path == "/api/run":
+                skill = data.get("skill")
+                if skill and skill not in {s["name"] for s in list_skills()}:
+                    return self.send_json({"error": "unknown skill"}, 400)
+                prompt = skill_prompt(skill) if skill else data.get("prompt", "").strip()
+                if not prompt:
+                    return self.send_json({"error": "skill or prompt required"}, 400)
+                return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/say":
+                job = jobs.get(data.get("job"))
+                if not job or job["status"] == "running":
+                    return self.send_json({"error": "no finished job"}, 400)
+                if job["announced"]:
+                    return self.send_json({"already": True})
+                job["announced"] = True  # before speaking: two devices polling must not both announce
+                say = summary(job)
+                return self.send_json({"say": say, "audio": base64.b64encode(voice().speak(say)).decode()})
+            if self.path == "/api/ask":
+                text = data.get("text", "").strip()
+                return self.send_json(handle_text(text) if text else {"error": "text required"}, 200 if text else 400)
+            self.send_json({"error": "not found"}, 404)
+        except Exception as e:
+            self.send_json({"error": str(e)}, 500)
+
+
+if __name__ == "__main__":
+    print(f"Jarvis sur http://127.0.0.1:{PORT}  (vault: {VAULT}, moteur: {ENGINE})")
+    # iCloud may have evicted vault files to free disk; Python cannot read those directly, `cat` makes the system download them.
+    subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+    threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

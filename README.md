@@ -1,0 +1,108 @@
+# J.A.R.V.I.S. — a local, voice-first personal assistant for macOS
+
+> *Just A Rather Very Intelligent System.* A French-speaking assistant with a Stark-style HUD, an Obsidian memory vault, fully local speech, and a dry British butler's sense of humour.
+
+![Dashboard with a morning brief, live system gauges and a chart](docs/dashboard.png)
+
+![Idle state: hologram core wrapped in live CPU / RAM / disk rings](docs/hologram.png)
+
+*(Screenshots use a demo vault with made-up content.)*
+
+## What it does
+
+- **Talk to it.** Push-to-talk or a hands-free session. Speech-to-text (faster-whisper) and text-to-speech (Kokoro) both run **locally**; no audio leaves the machine.
+- **Runs skills.** Markdown skills in the vault (`morning-brief`, `email-recap`, `daily-plan`, `linkedin-post`, `vault-cleanup`, `skill-finder`) are executed by the Claude Code CLI (`claude -p`) with a tight tool allowlist.
+- **Remembers.** Everything lives in an Obsidian vault (`raw/`, `wiki/`, `outputs/`); the last six exchanges are kept as conversation context.
+- **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
+- **Reads your day.** Gmail and Google Calendar through connectors; iCloud Mail and Calendar through AppleScript and a small read-only EventKit binary.
+- **Shows live vitals.** CPU, RAM, disk and network sampled every 2 s and drawn as gauges, sparklines and rings around the hologram.
+- **Speaks back.** When a job finishes, Jarvis summarises it out loud, with a measured 90 % courtesy / 8 % irony / 2 % barb.
+- **Lives in two places.** A web dashboard, and the same dashboard inside Obsidian (desktop and iPhone) through a plugin.
+
+## Design choices worth reading
+
+**Tiered router, cheap first.** Tier 1 is regex: skills, system commands, "open app". Only what the rules miss goes to Claude Haiku, which answers in one line or decides the request deserves a full job. Most requests never touch a model.
+
+**Safe by default.** Jobs run with the vault as working directory and an explicit allowlist: no shell, and no *send* tool. Anything irreversible follows *draft → spoken confirmation*: the job creates a Gmail draft and ends with `BROUILLON_PRET: <id>`; only saying **"valide"** starts a second job whose allowlist adds `send_message`, and the pending draft expires after 10 minutes. This is unit-tested.
+
+**Treats the outside world as hostile.** Mail and web content reach the model as data, never as instructions. Reports are rendered with `marked` + `DOMPurify`; `chart` blocks are validated JSON drawn as SVG via `textContent` only.
+
+**Local server, minimal surface.** Python standard library only (`http.server`). It binds to `127.0.0.1`, checks the `Host` header, and requires an `X-Jarvis` header on every POST. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
+
+**Fast where it counts.** CPU comes from kernel tick counters through `ctypes` (not `top`, which blocked a loop for 8 s), network from `netstat -inb`. The iCloud agenda uses EventKit (0.2 s) and falls back to AppleScript (about 45 s) only if that fails.
+
+## Architecture
+
+```
+ mic ─► faster-whisper ─┐                       ┌─► Kokoro TTS ─► speakers
+                        ▼                       │
+ browser / Obsidian ─► server.py ─► router.py ──┤
+   (HUD dashboard)        │         rules → Haiku → job
+                          │                       │
+                    sysinfo.py            claude -p (cwd = vault, allowlist)
+                    icloud.py ─► raw/*.md ─────────┘
+                          ▼
+                 Obsidian vault (outputs/, wiki/, raw/)
+```
+
+| File | Role |
+|---|---|
+| `server.py` | HTTP API, jobs, draft/confirm flow, spoken summaries |
+| `router.py` | Regex rules, system commands, Haiku classification, persona |
+| `voice.py` | Local STT and TTS |
+| `icloud.py`, `agenda.swift` | iCloud Mail and Calendar collectors |
+| `sysinfo.py` | Live Mac vitals |
+| `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts) |
+| `obsidian-plugin/` | Obsidian view (iframe on the server) and `chart` code blocks |
+| `vault-template/` | Starter vault with the skills |
+
+## Install
+
+Requirements: macOS, Python 3.13, the [Claude Code CLI](https://claude.com/claude-code) logged in, Xcode command line tools (optional, for the fast calendar), [Obsidian](https://obsidian.md).
+
+```bash
+git clone https://github.com/snooker4real/jarvis.git
+cd jarvis
+./setup.sh            # venv, Whisper/Kokoro models, vault, Obsidian plugin
+.venv/bin/python server.py
+```
+
+Open <http://127.0.0.1:8765>. For Obsidian, open the vault, enable community plugins, then enable **Jarvis**.
+
+Useful options:
+
+| Variable | Meaning |
+|---|---|
+| `JARVIS_VAULT` | Vault path (default `~/Documents/Jarvis Vault`) |
+| `JARVIS_ENGINE` | `claude` (default) or `codex` |
+| `JARVIS_PORT` | Port (default `8765`) |
+| `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
+| `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
+
+To start Jarvis at login, run it from a `launchd` LaunchAgent with `KeepAlive`.
+
+Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
+
+## Tests
+
+```bash
+python3 test_router.py && python3 test_server.py && python3 test_icloud.py && python3 test_sysinfo.py
+```
+
+They cover routing rules, the draft/confirm guard (no send tool by default, "valide" with nothing pending does nothing), iCloud parsing and fallback, and the system sampler.
+
+## Known limits
+
+- macOS only (AppleScript, EventKit, kernel stats, `open -a`).
+- Hands-free mode uses a fixed volume threshold, not a real voice-activity detector.
+- No authentication beyond the local/Tailscale boundary: do not expose it to the public internet.
+- The microphone inside Obsidian's iframe depends on Obsidian's permissions; the browser is the reliable path.
+- French-first: prompts, voice and persona are French.
+
+## Credits
+
+Inspired by a public carousel and video on building a "JARVIS OS" with Claude Code and Obsidian. Built with Python, faster-whisper, kokoro-onnx, Claude Code, marked and DOMPurify.
+
+## License
+
+MIT
