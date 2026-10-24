@@ -82,6 +82,7 @@ Useful options:
 | `JARVIS_ENGINE` | `claude` (default) or `codex` |
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
+| `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
 
@@ -113,3 +114,14 @@ Inspired by a public carousel and video on building a "JARVIS OS" with Claude Co
 ## License
 
 MIT
+
+## Always-on "Hey Jarvis" (Mac microphone)
+
+`ears.py` listens on the Mac mic with [openWakeWord](https://github.com/dscripka/openWakeWord) (on-device, no account). After the wake word it beeps, records until you stop talking, sends the audio to the running server and plays the spoken answer. Nothing leaves the machine.
+
+```bash
+.venv/bin/pip install openwakeword pvrecorder
+.venv/bin/python ears.py        # JARVIS_MIC=<index> to pick a microphone
+```
+
+To start it at login, copy the server's LaunchAgent and point it at `ears.py`. The wake word model is English-trained: say "Hey Jarvis", then speak French.
