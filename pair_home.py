@@ -20,6 +20,7 @@ def pair_tv(c):
     tv = SamsungTVWS(host=c["tv"]["ip"], port=8002, token_file=str(home.TV_TOKEN), name=home.TV_NAME, timeout=60)
     tv.open()  # the TV shows "Autoriser ?": the token arrives once you accept
     tv.close()
+    home.TV_TOKEN.chmod(0o600)  # the library writes it world-readable
     print("TV paired")
 
 
