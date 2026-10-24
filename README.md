@@ -141,6 +141,14 @@ On the Mac the server needs no login. Through the remote name (`JARVIS_HOST`, e.
 
 Jarvis drives the Hue bridge over your LAN (no cloud). Pair once: press the bridge button, then within 30 s `curl -X POST http://<bridge-ip>/api -d '{"devicetype":"jarvis#mac"}'` and save `{"bridge": "<ip>", "key": "<username>"}` in `~/.jarvis-hue.json` (`JARVIS_HUE` overrides the path). Rooms are the bridge's rooms, so renaming them in the Hue app is enough. The dashboard has a **Lumières** panel (switch and brightness per room, ambiances). By voice: "éteins la cuisine", "allume le salon", "salon à 30 %", "éteins la lumière" (everything), "mets l'ambiance film / coder / jeux / lecture / détente / nuit / plein feu". With no room named, every room is affected; name one ("au salon") to target it. "Je vais regarder un film / jouer / coder / dormir" also sets the matching ambiance. Ambiances live in `hue.SCENES`.
 
+## TV, Apple TV, HomePod, HomeKit
+
+`home.py` drives the rest of the home (lights stay in `hue.py`). The **Maison** panel has the Samsung TV (power with Wake-on-LAN, volume, mute, HDMI 1-4, channels, apps, remote keys), the Apple TV 4K and the HomePod (play/pause, next, volume, now playing). By voice: "éteins la télé", "monte le son", "passe sur HDMI 2", "lance Netflix sur la télé", "pause", "baisse le volume du HomePod", "qu'est-ce qui joue", "lance le raccourci Cinéma mode". "Salon" alone never picks a device (room, HomePod and Apple TV share the name); with no device named, volume goes to the TV and pause to whichever is playing.
+
+HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeKit entitlement). What only HomeKit knows, such as the Aqara camera or home scenes, is reached through Shortcuts: build a shortcut with "Contrôler la maison", then say "lance le raccourci <nom>". Add its name to `"shortcuts"` in `~/.jarvis-home.json` to get a button on the dashboard.
+
+Pairing, once: `.venv/bin/python pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
+
 ## Restaurant prospecting
 
 Jarvis reads a separate prospecting repo (a daily job finds restaurants without a website, builds a mockup site for each and writes a tour). The dashboard has a **Prospection** panel: today's tour with the mockup, phone and Maps links, a follow-up list, the sites kept in reserve, and one-click statuses (visité, signé, refus). By voice: "ma tournée du jour", "ma todo de prospection", "marque Grand Bol comme visité". Statuses are written through the repo's own `prospection.py statut` command, so its CSV and GitHub sync stay consistent.

@@ -122,6 +122,54 @@ def light_cmd(text):
     return None
 
 
+# TV / Apple TV / HomePod / Shortcuts (home.py): (device, action, arg) | None. Device: tv, atv, homepod, auto (whichever plays), shortcut.
+# Lights stay in light_cmd; "salon" alone is ambiguous (room, HomePod and Apple TV all carry the name) so it never picks a device.
+D_TV = re.compile(r"\bt[ée]l[ée]\w*|\btv\b", re.I)
+D_ATV = re.compile(r"\bapple ?tv\b", re.I)
+D_POD = re.compile(r"\bhome ?pod\b|\benceintes?\b|\bmusique\b", re.I)
+APPS = r"netflix|youtube|prime|disney|spotify|plex"
+SHORTCUT = re.compile(r"\b(?:lance|ex[ée]cute|d[ée]clenche)\s+(?:le\s+)?raccourci\s+(.+?)[.!?\s]*$", re.I)
+TRANSPORT = {"pause": r"pause", "play": r"play|reprends(?: la lecture)?|relance la musique", "next": r"suivante?|piste suivante|morceau suivant",
+             "previous": r"pr[ée]c[ée]dente?|piste pr[ée]c[ée]dente|morceau pr[ée]c[ée]dent"}
+NAV = {"home": r"accueil|home", "back": r"retour", "menu": r"menu", "ok": r"ok", "up": r"haut", "down": r"bas", "left": r"gauche", "right": r"droite"}
+
+
+def media_cmd(text):
+    if m := SHORTCUT.search(text):
+        return ("shortcut", "run", m.group(1).strip())
+    dev = "atv" if D_ATV.search(text) else "homepod" if D_POD.search(text) else "tv" if D_TV.search(text) else None
+    on, off = re.search(r"\ballum(?:e|er)\b", text, re.I), re.search(r"\b[ée]teins?\b|\b[ée]teindre\b", text, re.I)
+    if (on or off) and dev:
+        return (dev, "on" if on else "off", None)
+    if re.search(r"\bqu'?est-ce qui (?:joue|passe)\b|\bquelle musique\b|\bqui chante\b", text, re.I):
+        return ("homepod" if dev == "homepod" else "auto", "now", None)
+    if m := re.search(r"\b(?:hdmi|entr[ée]e|source)\s*(\d)\b", text, re.I):
+        return ("tv", "hdmi", int(m.group(1)))
+    if re.search(r"\bcoupe le son\b|\bmute\b|\bsourdine\b|\bmuet\b|\bremets le son\b", text, re.I):
+        return ("tv", "mute", None)
+    if re.search(r"\b(?:son|volume)\b|\bplus fort\b|\bmoins fort\b", text, re.I):
+        if m := re.search(r"\b(?:[àa]|sur)\s+(\d{1,3})\b", text):
+            return ("homepod", "vol", ("set", min(100, int(m.group(1))))) if dev == "homepod" else None  # the TV only has up and down
+        step = 1 if re.search(r"\b(?:monte|augmente|plus fort)\b", text, re.I) else -1 if re.search(r"\b(?:baisse|diminue|moins fort)\b", text, re.I) else 0
+        if step:
+            return ("homepod", "vol", 10 * step) if dev == "homepod" else ("tv", "vol", 3 * step)
+    if m := re.search(r"\bcha[iî]ne\s+(suivante|pr[ée]c[ée]dente|\d{1,3})\b", text, re.I):
+        w = m.group(1).lower()
+        return ("tv", "channel", "+" if w.startswith("suiv") else "-" if w.startswith("pr") else int(w))
+    if m := re.search(rf"\b({APPS})\b", text, re.I):
+        if dev in ("tv", "atv") and re.search(r"\b(?:lance|ouvre|mets|met)\b", text, re.I):  # without a device it is a Mac app
+            return (dev, "app", m.group(1).lower())
+    short = len(text.split()) <= 4  # a bare "pause" or "suivant" is a command; "fais une pause" in a long sentence is not
+    for action, words in TRANSPORT.items():
+        if re.search(rf"\b(?:{words})\b", text, re.I) and (dev or short):
+            return (dev or "auto", action, None)
+    if dev in ("tv", "atv"):
+        for action, words in NAV.items():
+            if re.search(rf"\b(?:{words})\b", text, re.I):
+                return (dev, action, None)
+    return None
+
+
 OPEN = re.compile(
     r"\bouvr(?:e|es|ez)(?:-moi|\s+moi)?\s+(?:l'application\s+|l'appli\s+|l'|le\s+|la\s+|les\s+|mon\s+|ma\s+|mes\s+)?"
     r"(.+?)(?:\s+(?:sur|dans|en)\s.*)?[.!?\s]*$", re.I)

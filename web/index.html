@@ -88,9 +88,9 @@
   .pcard { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; } .pcard:last-child { border-bottom:0; }
   .pcard .meta { color:var(--dim); font-size:.9em; }
   .lrow { display:flex; align-items:center; gap:8px; padding:4px 0; } .lrow b { flex:0 0 7.5em; font-weight:normal; } .lrow b.off { color:var(--dim); } .lrow input { flex:1; min-width:0; }
-  #lights .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  #lights button, #lights select { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
-  #lights button:hover { border-color:var(--ui); }
+  #home .acts, #lights .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  #home button, #lights button, #lights select { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
+  #home button:hover, #lights button:hover { border-color:var(--ui); }
   .pcard a { color:var(--ui); } .pcard .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
   .pcard .acts button { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
   .pcard .acts button:hover { border-color:var(--ui); } .pcard.done .nm { text-decoration:line-through; color:var(--dim); }
@@ -209,6 +209,7 @@
 
     <div class="col">
       <section class="panel"><h2>Lumières</h2><div id="lights"></div></section>
+      <section class="panel"><h2>Maison</h2><div id="home"></div></section>
       <section class="panel grow"><h2>Prospection</h2><div id="prosp"></div></section>
       <section class="panel grow"><h2>Tâches</h2><div id="jobs"></div></section>
       <section class="panel grow"><h2>Rapports</h2><div id="outputs"></div></section>
@@ -443,6 +444,37 @@ async function lights(set) {
   box.replaceChildren(...rows, el("div", "ph", "Ambiances"), sel, acts);
 }
 lights(); setInterval(() => { if (!document.activeElement || document.activeElement.type !== "range") lights(); }, 30000);
+
+// TV, Apple TV, HomePod and Shortcuts (home.py); the same (device, action, arg) the voice router produces.
+async function homeAct(device, action, arg) {
+  const r = await post("/api/home", JSON.stringify({ device, action, arg }));
+  $("home-say").textContent = r.say || r.error || "";
+  home();
+}
+async function home() {
+  let s; try { s = await get("/api/home"); } catch (e) { s = null; }
+  const box = $("home");
+  if (!s || s.error) return box.replaceChildren(el("div", "empty", "Maison indisponible."));
+  const row = (title, sub, buttons) => {
+    const d = el("div", "pcard"), acts = el("div", "acts");
+    for (const [label, device, action, arg] of buttons) { const b = el("button", null, label); b.onclick = () => homeAct(device, action, arg); acts.append(b); }
+    d.append(el("b", "nm", title), el("span", "meta", sub ? " — " + sub : ""), acts);
+    return d;
+  };
+  const media = (dev, st) => st ? (st.state === "playing" ? `${st.title || "en lecture"}` : st.state || "") : "injoignable";
+  box.replaceChildren(
+    row("Télé Samsung", s.tv ? (s.tv.on ? "allumée" : "éteinte") : "injoignable", [
+      ["⏻ allumer", "tv", "on"], ["⏻ éteindre", "tv", "off"], ["vol −", "tv", "vol", -3], ["vol +", "tv", "vol", 3], ["muet", "tv", "mute"],
+      ...[1, 2, 3, 4].map((n) => ["HDMI " + n, "tv", "hdmi", n]), ["accueil", "tv", "home"], ["retour", "tv", "back"],
+      ...s.apps.map((a) => [a, "tv", "app", a])]),
+    row("Apple TV 4K", s.atv ? (s.atv.paired ? media("atv", s.atv) : "non appairée") : "injoignable", s.atv && s.atv.paired ? [
+      ["⏯", "atv", "toggle"], ["⏮", "atv", "previous"], ["⏭", "atv", "next"], ["accueil", "atv", "home"], ["⏻ réveiller", "atv", "on"], ["⏻ veille", "atv", "off"]] : []),
+    row("HomePod", media("homepod", s.homepod), [["⏯", "homepod", "toggle"], ["⏮", "homepod", "previous"], ["⏭", "homepod", "next"], ["vol −", "homepod", "vol", -10], ["vol +", "homepod", "vol", 10]]),
+    ...(s.shortcuts.length ? [row("Raccourcis", "", s.shortcuts.map((n) => [n, "shortcut", "run", n]))] : []),
+    el("div", "meta"));
+  box.lastChild.id = "home-say";
+}
+home(); setInterval(home, 60000);
 
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
 const rate = (n) => (n == null ? "–" : n < 1024 ? `${n} o/s` : n < 1048576 ? `${(n / 1024).toFixed(0)} Ko/s` : `${(n / 1048576).toFixed(1)} Mo/s`);

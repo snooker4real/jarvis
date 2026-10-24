@@ -1,0 +1,232 @@
+"""The rest of the home, next to hue.py (lights stay there): Samsung TV, Apple TV 4K, HomePod, and any Shortcuts shortcut.
+
+HomeKit itself has no API a script can call (Apple reserves it for apps signed with the HomeKit entitlement), so what only
+HomeKit knows, like the Aqara camera, is reached through Shortcuts: build a shortcut with "Contrôler la maison" in the Shortcuts app
+and Jarvis runs it by name. Settings live in ~/.jarvis-home.json (JARVIS_HOME overrides), readable by you only:
+{"tv": {"ip", "macs"}, "atv": {"ip", "credentials"}, "homepod": {"ip"}, "shortcuts": ["names shown on the dashboard"]}
+shortcut: device addresses are stored, not discovered on every call; edit the file (or re-run pair_home.py) if the router changes an IP.
+"""
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from hue import norm
+
+CFG = Path(os.environ.get("JARVIS_HOME", Path.home() / ".jarvis-home.json"))
+TV_TOKEN = CFG.with_name(".jarvis-tv-token")  # the TV hands it out once you accept "Jarvis" on its screen
+# apps by spoken name: Samsung app ids and Apple TV bundle ids
+TV_APPS = {"netflix": "11101200001", "youtube": "111299001912", "prime": "3201512006785", "disney": "3201901017640",
+           "spotify": "3201606009684", "plex": "3201512006963"}
+ATV_APPS = {"netflix": "com.netflix.Netflix", "youtube": "com.google.ios.youtube", "prime": "com.amazon.aiv.AIVApp",
+            "disney": "com.disney.disneyplus", "spotify": "com.spotify.client", "plex": "com.plexapp.plex"}
+TV_KEYS = {"home": "KEY_HOME", "back": "KEY_RETURN", "menu": "KEY_MENU", "ok": "KEY_ENTER", "up": "KEY_UP", "down": "KEY_DOWN",
+           "left": "KEY_LEFT", "right": "KEY_RIGHT", "play": "KEY_PLAY", "pause": "KEY_PAUSE", "next": "KEY_FF", "previous": "KEY_REWIND"}
+ATV_KEYS = {"home": "home", "back": "menu", "menu": "menu", "ok": "select", "up": "up", "down": "down", "left": "left", "right": "right",
+            "play": "play", "pause": "pause", "toggle": "play_pause", "next": "next", "previous": "previous"}
+NO_ATV = "L'Apple TV n'est pas encore appairée avec Jarvis, monsieur."
+
+
+def cfg():
+    return json.loads(CFG.read_text())
+
+
+# ---------- Samsung TV (its websocket remote API on port 8002)
+
+def tv_key(*keys, times=1):
+    from samsungtvws import SamsungTVWS
+    tv = SamsungTVWS(host=cfg()["tv"]["ip"], port=8002, token_file=str(TV_TOKEN), name="Jarvis", timeout=5)
+    try:
+        for k in keys:
+            tv.send_key(k, times=times)
+    finally:
+        tv.close()
+
+
+def tv_on():
+    try:
+        with urllib.request.urlopen(f"http://{cfg()['tv']['ip']}:8001/api/v2/", timeout=2) as r:
+            return json.load(r)["device"]["PowerState"] == "on"
+    except (OSError, ValueError, KeyError):
+        return False  # standby: the TV answers nothing
+
+
+def magic_packet(mac):
+    raw = bytes.fromhex(mac.replace(":", ""))
+    return b"\xff" * 6 + raw * 16
+
+
+def wake_tv():
+    """Wake-on-LAN, then (if the TV stays dark) wake the Apple TV: its HDMI-CEC "one touch play" switches the TV on."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for mac in cfg()["tv"].get("macs", []):
+            s.sendto(magic_packet(mac), ("255.255.255.255", 9))
+    for step in range(2):
+        for _ in range(8):
+            if tv_on():
+                return True
+            time.sleep(1)
+        if step == 0:
+            try:
+                atv("power", "on")
+            except Exception:  # Apple TV unreachable or not paired: nothing else to try
+                break
+    return tv_on()
+
+
+def tv(action, arg=None):
+    if action == "on":
+        return "La télé est allumée, monsieur." if tv_on() or wake_tv() else "La télé ne répond pas, monsieur."
+    if not tv_on():
+        return "La télé est éteinte, monsieur."
+    if action == "off":
+        tv_key("KEY_POWER")
+        return "La télé est éteinte, monsieur."
+    if action == "vol":
+        tv_key("KEY_VOLUP" if arg > 0 else "KEY_VOLDOWN", times=abs(arg))
+        return "C'est réglé, monsieur."
+    if action == "mute":
+        tv_key("KEY_MUTE")
+        return "Son coupé ou rétabli, monsieur."
+    if action == "hdmi":
+        tv_key(f"KEY_HDMI{int(arg)}")
+        return f"HDMI {int(arg)}, monsieur."
+    if action == "channel":
+        if arg in ("+", "-"):
+            tv_key("KEY_CHUP" if arg == "+" else "KEY_CHDOWN")
+        else:
+            tv_key(*[f"KEY_{d}" for d in str(int(arg))], "KEY_ENTER")
+        return "Chaîne changée, monsieur."
+    if action == "app":
+        app_id = TV_APPS[arg]  # unknown name: KeyError before any connection
+        from samsungtvws import SamsungTVWS
+        t = SamsungTVWS(host=cfg()["tv"]["ip"], port=8002, token_file=str(TV_TOKEN), name="Jarvis", timeout=5)
+        try:
+            t.run_app(app_id)
+        finally:
+            t.close()
+        return f"{arg.capitalize()} est lancé sur la télé, monsieur."
+    tv_key(TV_KEYS[action])
+    return "C'est fait, monsieur."
+
+
+# ---------- Apple TV and HomePod (pyatv, one short connection per command)
+
+def run_pyatv(dev, fn):
+    import pyatv
+    from pyatv.const import Protocol
+    c = cfg()[dev]
+
+    async def go():
+        loop = asyncio.get_running_loop()
+        conf = (await pyatv.scan(loop, hosts=[c["ip"]], timeout=5))[0]
+        for proto, cred in c.get("credentials", {}).items():
+            conf.set_credentials(Protocol[proto], cred)
+        box = await pyatv.connect(conf, loop)
+        try:
+            return await fn(box)
+        finally:
+            box.close()
+    return asyncio.run(go())
+
+
+def playing(dev):
+    async def fn(box):
+        p = await box.metadata.playing()
+        return {"state": p.device_state.name.lower(), "title": p.title or "", "artist": p.artist or ""}
+    return run_pyatv(dev, fn)
+
+
+def atv(action, arg=None, dev="atv"):
+    if dev == "atv" and not cfg()["atv"].get("credentials"):
+        return NO_ATV  # unpaired, pyatv would accept the command and do nothing
+    from pyatv.exceptions import NotSupportedError
+
+    async def fn(box):
+        if action == "on":
+            await box.power.turn_on()
+        elif action == "off":
+            await box.power.turn_off()
+        elif action == "vol":  # arg: percent points, or ("set", percent) for an exact level
+            level = arg[1] if isinstance(arg, tuple) else max(0, min(100, box.audio.volume + arg))
+            await box.audio.set_volume(level)
+        elif action == "app":
+            await box.apps.launch_app(ATV_APPS[arg])
+        elif action == "now":
+            p = await box.metadata.playing()
+            return f"{p.title} de {p.artist}." if p.title and p.device_state.name == "Playing" else "Rien ne joue, monsieur."
+        else:
+            await getattr(box.remote_control, ATV_KEYS[action])()
+        return "C'est fait, monsieur."
+    try:
+        return run_pyatv(dev, fn)
+    except NotSupportedError:
+        return NO_ATV if dev == "atv" else "Le HomePod ne sait pas faire ça, monsieur."
+
+
+def auto_device(action):
+    """"Pause" with no device named: whichever one is playing, the HomePod first."""
+    for dev in ("homepod", "atv"):
+        try:
+            if playing(dev)["state"] == "playing":
+                return dev
+        except Exception:  # unreachable: try the next one
+            pass
+    return "atv"
+
+
+# ---------- Shortcuts (HomeKit scenes, the Aqara camera, anything built with "Contrôler la maison")
+
+def shortcut_names():
+    return subprocess.run(["shortcuts", "list"], capture_output=True, text=True, timeout=15).stdout.splitlines()
+
+
+def find_shortcut(name, names):
+    """Exact name (accents and case ignored), else the one shortcut containing every word."""
+    want = norm(name).split()
+    exact = [n for n in names if norm(n).split() == want]
+    loose = [n for n in names if want and all(w in norm(n).split() for w in want)]
+    hits = exact or loose
+    return hits[0] if len(hits) == 1 else None
+
+
+def shortcut(name):
+    found = find_shortcut(name, shortcut_names())
+    if not found:
+        return f"Je ne trouve pas un raccourci unique « {name} », monsieur."
+    subprocess.run(["shortcuts", "run", found], capture_output=True, timeout=120, check=True)  # list args: no shell
+    return f"Le raccourci {found} est lancé, monsieur."
+
+
+# ---------- entry points: the voice router and the dashboard speak the same (device, action, arg)
+
+def do(dev, action, arg=None):
+    if dev == "auto":
+        dev = auto_device(action)
+    if dev == "shortcut":
+        return shortcut(arg)
+    if dev == "tv":
+        return tv(action, arg)
+    return atv(action, arg, dev)
+
+
+def status():
+    """What the dashboard shows; each device is asked in parallel and a silent one just shows as unreachable."""
+    c = cfg()
+
+    def ask(name, fn):
+        try:
+            return name, fn()
+        except Exception:
+            return name, None
+    jobs = [("tv", lambda: {"on": tv_on()}), ("homepod", lambda: playing("homepod")),
+            ("atv", lambda: {**playing("atv"), "paired": bool(c["atv"].get("credentials"))})]
+    with ThreadPoolExecutor(3) as ex:
+        out = dict(ex.map(lambda j: ask(*j), jobs))
+    return {**out, "shortcuts": c.get("shortcuts", []), "apps": sorted(TV_APPS)}

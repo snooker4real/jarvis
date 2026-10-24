@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import github
+import home
 import hue
 import icloud
 import quick
@@ -276,6 +277,11 @@ def route(text, strict=False):
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
+    if mc := router.media_cmd(text):  # before the lights: "lance le raccourci Mode lecture" is a shortcut, not a lamp scene
+        try:
+            return {"tier": 1, "say": home.do(*mc)}
+        except Exception:  # device asleep or unreachable, shortcut failed
+            return {"tier": 1, "say": "Je n'arrive pas à joindre cet appareil, monsieur."}
     if lc := router.light_cmd(text):
         try:
             return {"tier": 1, "say": hue.spoken(lc, text)}
@@ -364,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(body)
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+                  "/api/lights": hue.status, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
         if self.path in routes:
             return self.send_json(routes[self.path]())
         self.send_json({"error": "not found"}, 404)
@@ -408,6 +414,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/home":
+                dev, action, arg = data.get("device"), data.get("action"), data.get("arg")
+                if dev not in ("tv", "atv", "homepod", "shortcut") or (dev == "shortcut" and arg not in home.cfg().get("shortcuts", [])):
+                    return self.send_json({"error": "bad home request"}, 400)  # shortcuts: only the ones listed in the settings file
+                try:
+                    return self.send_json({"say": home.do(dev, action, arg)})
+                except (KeyError, TypeError, ValueError):
+                    return self.send_json({"error": "bad home request"}, 400)
             if self.path == "/api/light":
                 try:
                     hue.apply(data.get("room"), data.get("on"), data.get("level"), data.get("scene"))

@@ -5,3 +5,5 @@ soundfile
 openwakeword  # ears.py: on-device "Hey Jarvis"
 pvrecorder
 numpy
+pyatv  # home.py: Apple TV and HomePod
+samsungtvws  # home.py: Samsung TV remote

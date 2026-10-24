@@ -73,3 +73,17 @@ assert light_cmd("baisse la lumière du salon") == ("level", "-") and light_cmd(
 assert light_cmd("mets un film") is None and light_cmd("marque Salon de thé comme visité") is None and light_cmd("bonne nuit") is None
 assert {k for k, _ in __import__("router").SCENE_WORDS} == set(hue.SCENES)
 print("router lights ok")
+
+from router import media_cmd
+assert media_cmd("éteins la télé") == ("tv", "off", None) and media_cmd("allume la télé du salon") == ("tv", "on", None)
+assert media_cmd("éteins l'Apple TV") == ("atv", "off", None) and media_cmd("monte le son") == ("tv", "vol", 3)
+assert media_cmd("baisse le volume du HomePod") == ("homepod", "vol", -10) and media_cmd("mets le volume du homepod à 30") == ("homepod", "vol", ("set", 30))
+assert media_cmd("mets le volume de la télé à 30") is None  # the TV has no exact level: model or nothing
+assert media_cmd("passe sur HDMI 2") == ("tv", "hdmi", 2) and media_cmd("chaîne suivante") == ("tv", "channel", "+") and media_cmd("coupe le son") == ("tv", "mute", None)
+assert media_cmd("lance Netflix sur la télé") == ("tv", "app", "netflix") and media_cmd("lance Netflix sur l'Apple TV") == ("atv", "app", "netflix")
+assert media_cmd("ouvre Netflix") is None  # no device named: a Mac app
+assert media_cmd("pause") == ("auto", "pause", None) and media_cmd("mets pause sur l'apple tv") == ("atv", "pause", None)
+assert media_cmd("fais une pause de dix minutes pour le déjeuner") is None and media_cmd("mode lecture") is None
+assert media_cmd("lance le raccourci Mode lecture") == ("shortcut", "run", "Mode lecture") and media_cmd("éteins la lumière") is None
+assert media_cmd("qu'est-ce qui joue") == ("auto", "now", None) and media_cmd("retour sur la télé") == ("tv", "back", None)
+print("router media ok")
