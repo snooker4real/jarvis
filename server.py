@@ -113,21 +113,24 @@ def status():
             "running": sum(j["status"] == "running" for j in jobs.values()), "jobs": len(jobs), "silent": silent, "system": dict(sysinfo.latest)}
 
 
-APP_DIRS = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
+APP_DIRS = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications"),
+            *map(Path, filter(None, os.environ.get("JARVIS_APP_DIRS", "").split(":")))]  # extra folders, e.g. an apps disk
 SITES = {  # web services that have no desktop app; extend as needed
     "instagram": "https://www.instagram.com", "linkedin": "https://www.linkedin.com",
-    "youtube": "https://www.youtube.com", "emails": "https://mail.google.com", "mails": "https://mail.google.com",
+    "youtube": "https://www.youtube.com", "discord": "https://discord.com/app", "emails": "https://mail.google.com", "mails": "https://mail.google.com",
     "gmail": "https://mail.google.com", "mail": "https://mail.google.com", "calendrier": "https://calendar.google.com",
 }
 
 
 def open_thing(name):
     """Open an installed app (exact name match) or a known site. No shell: name never reaches a command line."""
-    for d in APP_DIRS:
-        for app in d.glob("*.app"):
-            if app.stem.lower() == name:
-                subprocess.run(["open", "-a", str(app)])
-                return True
+    apps = [a for d in APP_DIRS for a in [*d.glob("*.app"), *d.glob("*/*.app")]]  # one folder deep: "DaVinci Resolve/DaVinci Resolve.app"
+    words = set(name.split())
+    exact = [a for a in apps if a.stem.lower() == name]
+    loose = sorted((a for a in apps if words <= set(a.stem.lower().split()) and "uninstall" not in a.stem.lower()), key=lambda a: len(a.stem))
+    if app := (exact or loose or [None])[0]:  # "resolve" or "davinci" finds DaVinci Resolve
+        subprocess.run(["open", "-a", str(app)])
+        return True
     if name in SITES:
         subprocess.run(["open", SITES[name]])
         return True
@@ -226,6 +229,8 @@ def route(text):
                      [f"{target.capitalize()} est ouvert, monsieur. Votre configuration est en place."],
                      [f"{target.capitalize()} est ouvert. Je précise, au cas où vous douteriez de l'écran."])
         return {"tier": 1, "say": say}
+    if target:  # never hand "open X" to an LLM job: jobs have no shell, so it could only fail with a confusing "approval" message
+        return {"tier": 1, "say": f"Je ne trouve pas {target} sur ce Mac, monsieur."}
     day = router.agenda_day(text)
     if day is not None and (res := agenda_say(day)):
         return res

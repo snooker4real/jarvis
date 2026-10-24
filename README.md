@@ -82,6 +82,7 @@ Useful options:
 | `JARVIS_ENGINE` | `claude` (default) or `codex` |
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
+| `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
 
 To start Jarvis at login, run it from a `launchd` LaunchAgent with `KeepAlive`.
