@@ -87,6 +87,10 @@
   .empty { color:var(--dim); }
   .pcard { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; } .pcard:last-child { border-bottom:0; }
   .pcard .meta { color:var(--dim); font-size:.9em; }
+  .lrow { display:flex; align-items:center; gap:8px; padding:4px 0; } .lrow b { flex:0 0 7.5em; font-weight:normal; } .lrow b.off { color:var(--dim); } .lrow input { flex:1; min-width:0; }
+  #lights .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  #lights button, #lights select { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
+  #lights button:hover { border-color:var(--ui); }
   .pcard a { color:var(--ui); } .pcard .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
   .pcard .acts button { font:inherit; font-size:.85em; background:none; color:inherit; border:1px solid var(--line); border-radius:99px; padding:3px 9px; cursor:pointer; }
   .pcard .acts button:hover { border-color:var(--ui); } .pcard.done .nm { text-decoration:line-through; color:var(--dim); }
@@ -204,6 +208,7 @@
     </div>
 
     <div class="col">
+      <section class="panel"><h2>Lumières</h2><div id="lights"></div></section>
       <section class="panel grow"><h2>Prospection</h2><div id="prosp"></div></section>
       <section class="panel grow"><h2>Tâches</h2><div id="jobs"></div></section>
       <section class="panel grow"><h2>Rapports</h2><div id="outputs"></div></section>
@@ -411,6 +416,30 @@ async function prospects() {
     ...sec("À relancer", s.followup, "Personne à relancer."),
     ...(s.reserve.length ? [(() => { const d = el("details"); d.append(el("summary", "ph", `En réserve (${s.reserve.length})`), ...s.reserve.map(pcard)); return d; })()] : []));
 }
+
+// Hue lights: a switch and a brightness slider per room, plus the scenes (applied to the room picked in the list).
+let lightTarget = null;
+async function lights(set) {
+  let s; try { s = set ? await post("/api/light", JSON.stringify(set)) : await get("/api/lights"); } catch (e) { s = null; }
+  const box = $("lights");
+  if (!s || s.error) return box.replaceChildren(el("div", "empty", "Lumières indisponibles."));
+  if (!lightTarget || ![...s.rooms.map((r) => r.id), "all"].includes(lightTarget)) lightTarget = (s.rooms.find((r) => /salon/i.test(r.name)) || { id: "all" }).id;
+  const rows = s.rooms.map((r) => {
+    const row = el("div", "lrow"), name = el("b", r.on ? "" : "off", r.name), sw = el("button", null, r.on ? "éteindre" : "allumer");
+    const sl = el("input"); sl.type = "range"; sl.min = 0; sl.max = 100; sl.value = r.on ? Math.round(r.bri / 2.54) : 0;
+    sw.onclick = () => lights({ room: r.id, on: !r.on });
+    sl.onchange = () => lights({ room: r.id, level: +sl.value });
+    row.append(name, sl, sw);
+    return row;
+  });
+  const sel = el("select");
+  for (const [id, label] of [["all", "Partout"], ...s.rooms.map((r) => [r.id, r.name])]) sel.add(new Option(label, id, false, id === lightTarget));
+  sel.onchange = () => { lightTarget = sel.value; };
+  const acts = el("div", "acts", "");
+  for (const sc of s.scenes) { const b = el("button", null, sc.label); b.onclick = () => lights({ room: sel.value, scene: sc.key }); acts.append(b); }
+  box.replaceChildren(...rows, el("div", "ph", "Ambiances"), sel, acts);
+}
+lights(); setInterval(() => { if (!document.activeElement || document.activeElement.type !== "range") lights(); }, 30000);
 
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
 const rate = (n) => (n == null ? "–" : n < 1024 ? `${n} o/s` : n < 1048576 ? `${(n / 1024).toFixed(0)} Ko/s` : `${(n / 1048576).toFixed(1)} Mo/s`);

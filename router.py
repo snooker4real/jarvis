@@ -82,6 +82,36 @@ def prospect_cmd(text):
     return ("todo",) if TODO.search(text) else None
 
 
+# Hue lights (hue.py): ("off",) | ("on",) | ("scene", key) | ("level", pct | "+" | "-") | None
+LIGHT = re.compile(r"\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bampoules?\b|\bsalon\b|\bcuisine\b|\bchambre\b|\btoilettes?\b", re.I)
+SCENE_WORDS = [  # keys match hue.SCENES
+    ("film", r"films?|s[ée]ries?|cin[ée]ma?|netflix"), ("coder", r"cod(?:er|ing|e)|programm\w+|travail(?:ler)?|concentration"),
+    ("jeux", r"jeux?|jouer|gaming|gamer|console"), ("lecture", r"lire|lecture"), ("detente", r"d[ée]tente|d[ée]tendre|relax\w*"),
+    ("nuit", r"nuit|dormir|sommeil"), ("plein", r"plein feu|pleine lumi[èe]re|[àa] fond")]
+SCENE_CTX = re.compile(r"\bsc[èe]ne\b|\bambiance\b|\bmode\b|\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b", re.I)
+
+
+def light_cmd(text):
+    if not LIGHT.search(text) and not SCENE_CTX.search(text):
+        return None
+    if re.search(r"\b[ée]teins?\b|\bcoupe\b", text, re.I) and LIGHT.search(text):
+        return ("off",)
+    if SCENE_CTX.search(text) or (LIGHT.search(text) and re.search(r"\b(?:mets|passe)\b", text, re.I)):
+        for key, words in SCENE_WORDS:
+            if re.search(rf"\b(?:{words})\b", text, re.I):
+                return ("scene", key)
+    if m := re.search(r"\b(\d{1,3})\s*(?:%|pour ?cent)", text):
+        return ("level", int(m.group(1))) if LIGHT.search(text) else None
+    if re.search(r"\ballume\b", text, re.I) and LIGHT.search(text):
+        return ("on",)
+    if LIGHT.search(text):
+        if re.search(r"\bplus (?:fort|lumineux|clair)\b|\baugmente\b", text, re.I):
+            return ("level", "+")
+        if re.search(r"\bplus (?:faible|sombre)\b|\bbaisse\b|\bdiminue\b|\btamise\b", text, re.I):
+            return ("level", "-")
+    return None
+
+
 OPEN = re.compile(
     r"\bouvr(?:e|es|ez)(?:-moi|\s+moi)?\s+(?:l'application\s+|l'appli\s+|l'|le\s+|la\s+|les\s+|mon\s+|ma\s+|mes\s+)?"
     r"(.+?)(?:\s+(?:sur|dans|en)\s.*)?[.!?\s]*$", re.I)

@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import github
+import hue
 import icloud
 import quick
 import restaus
@@ -250,6 +251,11 @@ def route(text):
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
+    if lc := router.light_cmd(text):
+        try:
+            return {"tier": 1, "say": hue.spoken(lc, text)}
+        except Exception:  # bridge unreachable or not paired
+            return {"tier": 1, "say": "Je n'arrive pas à joindre les lumières, monsieur."}
     target = router.open_target(text)
     target = router.ALIASES.get(target, target)
     if target and open_thing(target):
@@ -325,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(body)
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+                  "/api/lights": hue.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
         if self.path in routes:
             return self.send_json(routes[self.path]())
         self.send_json({"error": "not found"}, 404)
@@ -363,6 +369,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/light":
+                try:
+                    hue.apply(data.get("room"), data.get("on"), data.get("level"), data.get("scene"))
+                except (ValueError, KeyError, TypeError):
+                    return self.send_json({"error": "bad light request"}, 400)
+                return self.send_json(hue.status())
             if self.path == "/api/prospect":
                 restaus.set_status(data.get("slug"), data.get("statut"))
                 return self.send_json(restaus.summary())

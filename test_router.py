@@ -59,3 +59,14 @@ assert prospect_cmd("passe Grand Bol en signé") == ("mark", "Grand Bol", "sign�
 assert prospect_cmd("quelle est ma tournée du jour") == ("tour",) and prospect_cmd("ma todo de prospection") == ("todo",)
 assert prospect_cmd("ouvre Discord") is None and prospect_cmd("quelle heure est-il") is None
 print("router prospect ok")
+
+from router import light_cmd
+import hue
+assert light_cmd("éteins la lumière") == ("off",) and light_cmd("éteins la cuisine") == ("off",) and light_cmd("allume le salon") == ("on",)
+assert light_cmd("mets l'ambiance film") == ("scene", "film") and light_cmd("mets la lumière pour coder") == ("scene", "coder")
+assert light_cmd("ambiance jeux vidéo") == ("scene", "jeux") and light_cmd("mets la chambre en nuit") == ("scene", "nuit")
+assert light_cmd("salon à 30%") == ("level", 30) and light_cmd("baisse la lumière") == ("level", "-")
+assert light_cmd("éteins la lumière pour dormir") == ("off",)  # off wins over a scene word
+assert light_cmd("mets un film") is None and light_cmd("marque Salon de thé comme visité") is None and light_cmd("bonne nuit") is None
+assert {k for k, _ in __import__("router").SCENE_WORDS} == set(hue.SCENES)
+print("router lights ok")
