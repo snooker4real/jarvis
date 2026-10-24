@@ -79,8 +79,9 @@ assert media_cmd("éteins la télé") == ("tv", "off", None) and media_cmd("allu
 assert media_cmd("éteins l'Apple TV") == ("atv", "off", None) and media_cmd("monte le son") == ("tv", "vol", 3)
 assert media_cmd("baisse le volume du HomePod") == ("homepod", "vol", -10) and media_cmd("mets le volume du homepod à 30") == ("homepod", "vol", ("set", 30))
 assert media_cmd("mets le volume de la télé à 30") is None  # the TV has no exact level: model or nothing
-assert media_cmd("passe sur HDMI 2") == ("tv", "hdmi", 2) and media_cmd("chaîne suivante") == ("tv", "channel", "+") and media_cmd("coupe le son") == ("tv", "mute", None)
-assert media_cmd("lance Netflix sur la télé") == ("tv", "app", "netflix") and media_cmd("lance Netflix sur l'Apple TV") == ("atv", "app", "netflix")
+assert media_cmd("passe sur HDMI 2") is None and media_cmd("chaîne suivante") == ("tv", "channel", "+") and media_cmd("coupe le son") == ("tv", "mute", None)
+assert media_cmd("lance Netflix sur la télé") == ("atv", "app", "netflix") and media_cmd("lance Netflix sur l'Apple TV") == ("atv", "app", "netflix")
+assert media_cmd("lance l'application Canal+ sur la télé") == ("atv", "app", "canal+") and media_cmd("mets Disney sur l'Apple TV") == ("atv", "app", "disney")
 assert media_cmd("ouvre Netflix") is None  # no device named: a Mac app
 assert media_cmd("pause") == ("auto", "pause", None) and media_cmd("mets pause sur l'apple tv") == ("atv", "pause", None)
 assert media_cmd("fais une pause de dix minutes pour le déjeuner") is None and media_cmd("mode lecture") is None

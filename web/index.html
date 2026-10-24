@@ -465,10 +465,9 @@ async function home() {
   box.replaceChildren(
     row("Télé Samsung", s.tv ? (s.tv.on ? "allumée" : "éteinte") : "injoignable", [
       ["⏻ allumer", "tv", "on"], ["⏻ éteindre", "tv", "off"], ["vol −", "tv", "vol", -3], ["vol +", "tv", "vol", 3], ["muet", "tv", "mute"],
-      ...[1, 2, 3, 4].map((n) => ["HDMI " + n, "tv", "hdmi", n]), ["accueil", "tv", "home"], ["retour", "tv", "back"],
-      ...s.apps.map((a) => [a, "tv", "app", a])]),
+      ["accueil", "tv", "home"], ["retour", "tv", "back"]]),
     row("Apple TV 4K", s.atv ? (s.atv.paired ? media("atv", s.atv) : "non appairée") : "injoignable", s.atv && s.atv.paired ? [
-      ["⏯", "atv", "toggle"], ["⏮", "atv", "previous"], ["⏭", "atv", "next"], ["accueil", "atv", "home"], ["⏻ réveiller", "atv", "on"], ["⏻ veille", "atv", "off"]] : []),
+      ["⏯", "atv", "toggle"], ["⏮", "atv", "previous"], ["⏭", "atv", "next"], ["accueil", "atv", "home"], ["⏻ réveiller", "atv", "on"], ["⏻ veille", "atv", "off"], ...s.apps.map((a) => [a, "atv", "app", a])] : []),
     row("HomePod", media("homepod", s.homepod), [["⏯", "homepod", "toggle"], ["⏮", "homepod", "previous"], ["⏭", "homepod", "next"], ["vol −", "homepod", "vol", -10], ["vol +", "homepod", "vol", 10]]),
     ...(s.shortcuts.length ? [row("Raccourcis", "", s.shortcuts.map((n) => [n, "shortcut", "run", n]))] : []),
     el("div", "meta"));

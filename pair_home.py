@@ -3,6 +3,8 @@
 import asyncio
 import json
 import sys
+import time
+from pathlib import Path
 
 import home
 
@@ -24,6 +26,21 @@ def pair_tv(c):
     print("TV paired")
 
 
+def ask_pin(name):
+    """At a terminal: type it. Otherwise (run by an assistant): write it into /tmp/jarvis-pin-<protocol>."""
+    if sys.stdin.isatty():
+        return input(f"PIN {name}: ")
+    f = Path(f"/tmp/jarvis-pin-{name}")
+    print(f"waiting for {f}", flush=True)
+    for _ in range(300):
+        if f.exists():
+            pin = f.read_text().strip()
+            f.unlink()
+            return pin
+        time.sleep(1)
+    raise TimeoutError("no PIN")
+
+
 async def pair_atv(c):
     import pyatv
     from pyatv.const import Protocol
@@ -32,7 +49,7 @@ async def pair_atv(c):
     for proto in (Protocol.Companion, Protocol.AirPlay):
         p = await pyatv.pair(conf, proto, loop)
         await p.begin()
-        pin = input(f"PIN {proto.name}: ")
+        pin = ask_pin(proto.name)
         p.pin(pin)
         await p.finish()
         if p.has_paired:

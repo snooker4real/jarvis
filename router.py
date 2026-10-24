@@ -143,8 +143,6 @@ def media_cmd(text):
         return (dev, "on" if on else "off", None)
     if re.search(r"\bqu'?est-ce qui (?:joue|passe)\b|\bquelle musique\b|\bqui chante\b", text, re.I):
         return ("homepod" if dev == "homepod" else "auto", "now", None)
-    if m := re.search(r"\b(?:hdmi|entr[ée]e|source)\s*(\d)\b", text, re.I):
-        return ("tv", "hdmi", int(m.group(1)))
     if re.search(r"\bcoupe le son\b|\bmute\b|\bsourdine\b|\bmuet\b|\bremets le son\b", text, re.I):
         return ("tv", "mute", None)
     if re.search(r"\b(?:son|volume)\b|\bplus fort\b|\bmoins fort\b", text, re.I):
@@ -156,9 +154,10 @@ def media_cmd(text):
     if m := re.search(r"\bcha[iî]ne\s+(suivante|pr[ée]c[ée]dente|\d{1,3})\b", text, re.I):
         w = m.group(1).lower()
         return ("tv", "channel", "+" if w.startswith("suiv") else "-" if w.startswith("pr") else int(w))
-    if m := re.search(rf"\b({APPS})\b", text, re.I):
-        if dev in ("tv", "atv") and re.search(r"\b(?:lance|ouvre|mets|met)\b", text, re.I):  # without a device it is a Mac app
-            return (dev, "app", m.group(1).lower())
+    if dev in ("tv", "atv"):  # apps live on the Apple TV, whichever of the two the sentence names; with no device it is a Mac app
+        m = re.search(r"\b(?:lance|ouvre)\s+(?:l'appli(?:cation)?\s+)?(.+?)\s+sur\s+(?:la\s+|l')", text, re.I) or re.search(rf"\b(?:mets|met)\s+({APPS})\b", text, re.I)
+        if m:
+            return ("atv", "app", m.group(1).strip().lower())
     short = len(text.split()) <= 4  # a bare "pause" or "suivant" is a command; "fais une pause" in a long sentence is not
     for action, words in TRANSPORT.items():
         if re.search(rf"\b(?:{words})\b", text, re.I) and (dev or short):

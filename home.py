@@ -21,9 +21,7 @@ from hue import norm
 CFG = Path(os.environ.get("JARVIS_HOME", Path.home() / ".jarvis-home.json"))
 TV_NAME = "Jarvis Mac"  # a new name starts fresh: the TV remembers a refused "Jarvis" and stays silent about it
 TV_TOKEN = CFG.with_name(".jarvis-tv-token")  # the TV hands it out once you accept "Jarvis" on its screen
-# apps by spoken name: Samsung app ids and Apple TV bundle ids
-TV_APPS = {"netflix": "11101200001", "youtube": "111299001912", "prime": "3201512006785", "disney": "3201901017640",
-           "spotify": "3201606009684", "plex": "3201512006963"}
+# apps and inputs belong to the Apple TV (it wakes the TV and switches its input over HDMI-CEC), so the TV only gets power, volume, channels and keys
 ATV_APPS = {"netflix": "com.netflix.Netflix", "youtube": "com.google.ios.youtube", "prime": "com.amazon.aiv.AIVApp",
             "disney": "com.disney.disneyplus", "spotify": "com.spotify.client", "plex": "com.plexapp.plex"}
 TV_KEYS = {"home": "KEY_HOME", "back": "KEY_RETURN", "menu": "KEY_MENU", "ok": "KEY_ENTER", "up": "KEY_UP", "down": "KEY_DOWN",
@@ -107,23 +105,12 @@ def tv(action, arg=None):
     if action == "mute":
         tv_key("KEY_MUTE")
         return "Son coupé ou rétabli, monsieur."
-    if action == "hdmi":
-        tv_key(f"KEY_HDMI{int(arg)}")
-        return f"HDMI {int(arg)}, monsieur."
     if action == "channel":
         if arg in ("+", "-"):
             tv_key("KEY_CHUP" if arg == "+" else "KEY_CHDOWN")
         else:
             tv_key(*[f"KEY_{d}" for d in str(int(arg))], "KEY_ENTER")
         return "Chaîne changée, monsieur."
-    if action == "app":
-        app_id = TV_APPS[arg]  # unknown name: KeyError before any connection
-        t = tv_client()
-        try:
-            t.run_app(app_id)
-        finally:
-            t.close()
-        return f"{arg.capitalize()} est lancé sur la télé, monsieur."
     tv_key(TV_KEYS[action])
     return "C'est fait, monsieur."
 
@@ -168,8 +155,14 @@ def atv(action, arg=None, dev="atv"):
         elif action == "vol":  # arg: percent points, or ("set", percent) for an exact level
             level = arg[1] if isinstance(arg, tuple) else max(0, min(100, box.audio.volume + arg))
             await box.audio.set_volume(level)
-        elif action == "app":
-            await box.apps.launch_app(ATV_APPS[arg])
+        elif action == "app":  # any installed app by name, else the usual ones by bundle id
+            wanted = norm(arg)
+            found = next((a for a in await box.apps.app_list() if wanted in norm(a.name)), None)
+            bundle = found.identifier if found else ATV_APPS.get(wanted)
+            if not bundle:
+                return f"Je ne trouve pas l'application {arg} sur l'Apple TV, monsieur."
+            await box.apps.launch_app(bundle)
+            return f"{arg.capitalize()} est lancé sur l'Apple TV, monsieur."
         elif action == "now":
             p = await box.metadata.playing()
             return f"{p.title} de {p.artist}." if p.title and p.device_state.name == "Playing" else "Rien ne joue, monsieur."
@@ -241,4 +234,4 @@ def status():
             ("atv", lambda: {**playing("atv"), "paired": bool(c["atv"].get("credentials"))})]
     with ThreadPoolExecutor(3) as ex:
         out = dict(ex.map(lambda j: ask(*j), jobs))
-    return {**out, "shortcuts": c.get("shortcuts", []), "apps": sorted(TV_APPS)}
+    return {**out, "shortcuts": c.get("shortcuts", []), "apps": sorted(ATV_APPS)}
