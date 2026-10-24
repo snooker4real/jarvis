@@ -15,7 +15,7 @@ _tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
 
 def transcribe(audio: bytes) -> str:
     segments, _ = _stt.transcribe(io.BytesIO(audio), language="fr", vad_filter=True, beam_size=1, condition_on_previous_text=False,
-                                      initial_prompt="Hey Jarvis, ouvre Discord. Jarvis, qu'est-ce que j'ai aujourd'hui ? Mets l'ambiance film. Éteins la lumière du salon. Allume la cuisine.")  # biases Whisper toward the wake word  # greedy decoding: faster, enough for short commands
+                                      initial_prompt="Hey Jarvis.")  # biases Whisper toward the wake word; a longer hint of commands can come back as a hallucination on noise  # greedy decoding: faster, enough for short commands
     return " ".join(s.text.strip() for s in segments)
 
 

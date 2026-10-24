@@ -12,7 +12,7 @@ import urllib.request
 import numpy as np
 import soundfile as sf
 
-API = "http://127.0.0.1:8765"
+API = f"http://127.0.0.1:{os.environ.get('JARVIS_PORT', '8765')}"
 RATE, FRAME = 16000, 1280  # 80 ms frames, what openWakeWord expects
 THRESHOLD = 0.5
 QUIET = 0.01  # RMS under this counts as silence
@@ -69,7 +69,7 @@ def main():
         subprocess.run(["afplay", "/System/Library/Sounds/Tink.aiff"])
         rec.read()  # drop the beep's tail
         try:
-            res = post("/api/voice", listen(rec), "audio/wav")
+            res = post("/api/voice?strict=1", listen(rec), "audio/wav")  # strict: no free-form job without "valide"
             say = res.get("say")
             print("You:", res.get("text"), "| Jarvis:", say, flush=True)
             audio = say and post("/api/tts", json.dumps({"text": say}).encode(), "application/json").get("audio")

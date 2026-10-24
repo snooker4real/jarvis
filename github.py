@@ -25,7 +25,8 @@ def summarize(events, prs, start):
 
 def spoken(days):
     user = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, timeout=15, check=True).stdout.strip()
-    events = gh("api", f"users/{user}/events?per_page=100")  # authenticated: includes private repos; GitHub keeps ~90 days
+    pages = gh("api", "--paginate", "--slurp", f"users/{user}/events?per_page=100")  # authenticated: includes private repos; GitHub serves at most 300 events
+    events = [e for page in pages for e in page]
     prs = gh("search", "prs", "--author", "@me", "--state", "open", "--json", "title", "--limit", "100")
     pushes, mine, bots = summarize(events, prs, since(days))
     when = "Aujourd'hui" if days == 1 else f"Sur {days} jours"

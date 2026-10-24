@@ -225,9 +225,12 @@
 </div>
 
 <script>
-const H = { "X-Jarvis": "1" };
+// Through the phone URL the server wants a secret: open the page once as /?token=... and it is remembered here.
+let T = "1";
+try { T = new URLSearchParams(location.search).get("token") || localStorage.getItem("jarvis-token") || "1"; localStorage.setItem("jarvis-token", T); } catch (e) { /* storage blocked: the token stays in the address */ }
+const H = { "X-Jarvis": T };
 const $ = (id) => document.getElementById(id);
-const get = (p) => fetch(p).then((r) => r.json());
+const get = (p) => fetch(p, { headers: H }).then((r) => r.json());
 const post = (p, body, type = "application/json") =>
   fetch(p, { method: "POST", headers: { ...H, "Content-Type": type }, body }).then((r) => r.json());
 

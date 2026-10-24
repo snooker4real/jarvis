@@ -41,8 +41,12 @@ mkdir -p "$VAULT/.obsidian/plugins"
 # copy, not symlink: iCloud / Obsidian Sync do not follow links (re-run setup.sh after editing the plugin)
 rm -rf "$VAULT/.obsidian/plugins/jarvis"; mkdir "$VAULT/.obsidian/plugins/jarvis"
 cp obsidian-plugin/{manifest.json,main.js,styles.css} "$VAULT/.obsidian/plugins/jarvis/"
+# secret for the phone: the server asks for it on the remote name; kept in ~/.jarvis-token (readable by you only)
+[ -f ~/.jarvis-token ] || (umask 077; openssl rand -hex 24 > ~/.jarvis-token)
+sed -i '' "s|YOUR-TOKEN|$(cat ~/.jarvis-token)|" "$VAULT/.obsidian/plugins/jarvis/main.js"
 # phone access: JARVIS_PHONE_URL=https://my-mac.my-tailnet.ts.net ./setup.sh
 [ -z "${JARVIS_PHONE_URL:-}" ] || sed -i '' "s|https://YOUR-MAC.your-tailnet.ts.net|$JARVIS_PHONE_URL|" "$VAULT/.obsidian/plugins/jarvis/main.js"
 
+echo "Téléphone : ouvre une fois  \$JARVIS_PHONE_URL/?token=\$(cat ~/.jarvis-token)  (la page s'en souvient)."
 echo "OK. Lance : .venv/bin/python server.py  puis ouvre http://127.0.0.1:8765"
 echo "Obsidian : ouvre le vault « $VAULT », active les plugins communautaires puis « Jarvis »."

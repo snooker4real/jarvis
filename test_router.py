@@ -68,6 +68,8 @@ assert light_cmd("ambiance jeux vidéo") == ("scene", "jeux") and light_cmd("met
 assert light_cmd("salon à 30%") == ("level", 30) and light_cmd("baisse la lumière") == ("level", "-")
 assert light_cmd("éteins la lumière pour dormir") == ("off",)  # off wins over a scene word
 assert light_cmd("je vais regarder un film") == ("scene", "film") and light_cmd("séance ciné") == ("scene", "film") and light_cmd("fin de session") is None
+assert light_cmd("éteins la télé du salon") is None and light_cmd("baisse le volume du salon") is None and light_cmd("coupe la musique de la cuisine") is None
+assert light_cmd("baisse la lumière du salon") == ("level", "-") and light_cmd("mets la télé en mode film") is None
 assert light_cmd("mets un film") is None and light_cmd("marque Salon de thé comme visité") is None and light_cmd("bonne nuit") is None
 assert {k for k, _ in __import__("router").SCENE_WORDS} == set(hue.SCENES)
 print("router lights ok")

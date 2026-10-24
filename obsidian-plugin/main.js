@@ -3,13 +3,15 @@ const { Plugin, ItemView, Notice, Platform, requestUrl } = require("obsidian");
 
 // shortcut: phone URL is a placeholder that setup.sh replaces with $JARVIS_PHONE_URL (your Tailscale HTTPS name); make it a setting if it changes.
 const API = Platform.isMobile ? "https://YOUR-MAC.your-tailnet.ts.net" : "http://127.0.0.1:8765";
+// shortcut: same for the secret token (setup.sh copies it from ~/.jarvis-token); the phone needs it, the Mac does not.
+const TOKEN = "YOUR-TOKEN";
 const VIEW = "jarvis-view";
 
 async function api(path, body) {
   const res = await requestUrl({
     url: API + path,
     method: body === undefined ? "GET" : "POST",
-    headers: { "X-Jarvis": "1" },
+    headers: { "X-Jarvis": TOKEN },
     contentType: "application/json",
     body,
     throw: false,
@@ -55,7 +57,7 @@ class JarvisView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("jarvis-view");
-    this.frame = root.createEl("iframe", { attr: { src: API + "/", allow: "microphone; autoplay", title: "Jarvis" } });
+    this.frame = root.createEl("iframe", { attr: { src: API + "/?token=" + TOKEN, allow: "microphone; autoplay", title: "Jarvis" } });
     this.frame.addEventListener("load", () => { this.loaded = true; });
   }
 

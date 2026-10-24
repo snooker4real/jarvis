@@ -1,12 +1,14 @@
 import hue
 
 calls = []
-hue.api = lambda method, path, body=None: (calls.append((method, path, body)), {
-    "/groups": {"81": {"name": "Salon", "type": "Room", "state": {"any_on": True}, "action": {"bri": 127}},
-                "84": {"name": "Chambre à coucher", "type": "Room", "state": {"any_on": False}, "action": {}},
-                "0": {"name": "Tout", "type": "LightGroup", "state": {"any_on": True}, "action": {}}}}.get(path, {}))[1]
+GROUPS = {"81": {"name": "Salon", "type": "Room", "state": {"any_on": True}, "lights": ["3"]},
+          "84": {"name": "Chambre à coucher", "type": "Room", "state": {"any_on": False}, "lights": ["2"]},
+          "0": {"name": "Tout", "type": "LightGroup", "state": {"any_on": True}, "lights": []}}
+LAMPS = {"3": {"state": {"on": True, "bri": 127}}, "2": {"state": {"on": False, "bri": 200}}}  # the lamp is what counts, not the group
+hue.api = lambda method, path, body=None: (calls.append((method, path, body)), {"/groups": GROUPS, "/lights": LAMPS}.get(path, {}))[1]
 rs = hue.rooms()
 assert [r["key"] for r in rs] == ["salon", "chambre"]  # LightGroup is not a room
+assert [r["bri"] for r in rs] == [127, 0]  # an off lamp counts as 0
 assert [r["id"] for r in hue.pick("éteins la chambre", rs)] == ["84"] and len(hue.pick("allume la lumière", rs)) == 2
 assert len(hue.pick("allume partout", rs)) == 2
 

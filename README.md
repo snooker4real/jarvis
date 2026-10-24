@@ -85,6 +85,7 @@ Useful options:
 | `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
 | `JARVIS_RESTAUS` | Path of the Restaus prospecting repo (default `~/Restaurants/Restaus`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
+| `JARVIS_TOKEN_FILE` | Where the access token lives (default `~/.jarvis-token`, created on first start) |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
 
 To start Jarvis at login, run it from a `launchd` LaunchAgent with `KeepAlive`.
@@ -131,6 +132,10 @@ To start it at login, copy the server's LaunchAgent and point it at `ears.py`. T
 
 - "Quelle est mon activité de code aujourd'hui ?" / "mes commits de la semaine": `github.py` reads your pushes (private repos included) and open pull requests through the logged-in `gh` CLI, and speaks a summary. Needs `gh auth login`; no token is stored by Jarvis.
 - "Mets le Mac en veille" sleeps right away. "Redémarre le Mac" / "Éteins le Mac" ask for confirmation first: say "valide" within 60 seconds.
+
+## Access from the phone
+
+On the Mac the server needs no login. Through the remote name (`JARVIS_HOST`, e.g. your Tailscale name) every API call needs the secret in `~/.jarvis-token`. Open the phone URL once as `https://<your-host>/?token=<contents of ~/.jarvis-token>`; the page remembers it. `setup.sh` also writes the token into the Obsidian plugin. The always-on mic (`ears.py`) only *proposes* a free-form task ("J'ai compris : … Dites « valide »"): speech can be misheard, so nothing costly starts until you confirm.
 
 ## Philips Hue lights
 

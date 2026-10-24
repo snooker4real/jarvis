@@ -92,8 +92,15 @@ SCENE_CTX = re.compile(r"\bsc[èe]nes?\b|\bambiances?\b|\bmode\b|\blumi[èe]res?
                        r"|\bje (?:vais|veux|vas) (?:regarder|jouer|coder|programmer|travailler|lire|dormir|me (?:d[ée]tendre|coucher))\b", re.I)
 
 
+# "éteins la télé du salon" is about the TV, not the lamps: another object without a light word means this is not ours
+OTHER_OBJECT = re.compile(r"\bt[ée]l[ée]\w*|\bmusique\b|\bvolume\b|\bson\b|\benceintes?\b|\bradio\b|\bchauffage\b|\bporte\b|\bfen[êe]tre\b|\bvolets?\b", re.I)
+LIGHT_WORD = re.compile(r"\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bampoules?\b|\bambiances?\b|\bsc[èe]nes?\b", re.I)
+
+
 def light_cmd(text):
     if not LIGHT.search(text) and not SCENE_CTX.search(text):
+        return None
+    if OTHER_OBJECT.search(text) and not LIGHT_WORD.search(text):
         return None
     if re.search(r"\bsession\b", text, re.I) and not re.search(r"\bsession\b.*\b(?:film|s[ée]rie|jeu|jeux|code|coding|lecture)", text, re.I):
         return None  # "fin de session" is not a scene

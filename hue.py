@@ -26,11 +26,12 @@ SCENES = {
 
 def api(method, path, body=None):
     c = json.loads(CFG.read_text())
-    # curl, not urllib: macOS "Local Network" privacy blocks the launchd-run Python (No route to host) but lets Apple's curl through
-    cmd = ["/usr/bin/curl", "-s", "-m", "4", "-X", method, f"http://{c['bridge']}/api/{c['key']}{path}"]
+    # curl, not urllib: macOS "Local Network" privacy blocks the launchd-run Python (No route to host) but lets Apple's curl through.
+    # The key travels on curl's stdin (-K -), not its arguments, so `ps` never shows it.
+    conf = f'url = "http://{c["bridge"]}/api/{c["key"]}{path}"\nrequest = "{method}"\nsilent\nmax-time = 4\n'
     if body is not None:
-        cmd += ["-d", json.dumps(body)]
-    out = json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
+        conf += f"data = {json.dumps(json.dumps(body))}\n"
+    out = json.loads(subprocess.run(["/usr/bin/curl", "-K", "-"], input=conf, capture_output=True, text=True, check=True).stdout)
     if isinstance(out, list) and out and "error" in out[0]:
         raise RuntimeError(out[0]["error"].get("description", "hue error"))
     return out
@@ -41,8 +42,9 @@ def norm(s):
 
 
 def rooms():
-    return [{"id": i, "name": g["name"], "on": g["state"]["any_on"], "bri": g["action"].get("bri", 0),
-             "key": re.sub(r"s$", "", norm(g["name"]).split()[0])}
+    lamps = api("GET", "/lights")  # a room's own "action" is only its last command; the lamps know what they really do
+    return [{"id": i, "name": g["name"], "on": g["state"]["any_on"], "key": re.sub(r"s$", "", norm(g["name"]).split()[0]),
+             "bri": max((lamps[l]["state"].get("bri", 0) for l in g["lights"] if l in lamps and lamps[l]["state"]["on"]), default=0)}
             for i, g in api("GET", "/groups").items() if g["type"] == "Room"]
 
 

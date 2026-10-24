@@ -1,9 +1,11 @@
 """Jarvis backend: one local API for the web dashboard and the Obsidian plugin."""
 import base64
+import hmac
 import json
 import os
 import random
 import re
+import secrets
 import subprocess
 import threading
 import time
@@ -27,8 +29,23 @@ VAULT = Path(os.environ.get("JARVIS_VAULT", Path.home() / "Documents" / "Jarvis 
 ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
-if os.environ.get("JARVIS_HOST"):  # e.g. the Tailscale name when exposed with `tailscale serve`
-    ALLOWED_HOSTS.add(os.environ["JARVIS_HOST"])
+REMOTE_HOST = os.environ.get("JARVIS_HOST")  # e.g. the Tailscale name when exposed with `tailscale serve`
+if REMOTE_HOST:
+    ALLOWED_HOSTS.add(REMOTE_HOST)
+MAX_BODY = 20 * 1024 * 1024  # a long voice clip is a few MB
+MAX_JOBS = 50
+TOKEN_FILE = Path(os.environ.get("JARVIS_TOKEN_FILE", Path.home() / ".jarvis-token"))
+
+
+def load_token():
+    """Secret for requests that come in through the remote name (phone, tailnet). Local requests do not need it."""
+    if not TOKEN_FILE.exists():
+        TOKEN_FILE.touch(mode=0o600)
+        TOKEN_FILE.write_text(secrets.token_hex(24))
+    return TOKEN_FILE.read_text().strip()
+
+
+TOKEN = load_token()
 GMAIL, CAL = "mcp__claude_ai_Gmail__", "mcp__claude_ai_Google_Calendar__"
 CLAUDE_TOOLS = (  # no Bash and no send tool on purpose: sending needs the "valide" confirmation job
     ["Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]
@@ -41,6 +58,7 @@ ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source 
 
 jobs = {}
 history = deque(maxlen=6)  # last (request, reply) pairs: gives Jarvis the thread of the conversation
+voice_job = None  # a free-form task heard by the always-on mic, waiting for "valide" (60 s)
 power = {"cmd": None, "t": 0.0}  # reboot/shutdown waiting for "valide" (60 s)
 pending = None  # an email draft waiting for the user to say "valide"
 agenda_down = 0.0  # when EventKit last failed
@@ -79,6 +97,8 @@ def start_job(label, prompt, extra=()):
     global pending
     job_id = uuid.uuid4().hex[:8]
     jobs[job_id] = {"id": job_id, "label": label, "status": "running", "output": "", "started": time.time(), "announced": False}
+    for k in sorted((k for k, j in jobs.items() if j["status"] != "running"), key=lambda k: jobs[k]["started"])[:max(0, len(jobs) - MAX_JOBS)]:
+        del jobs[k]  # keep memory flat: only the newest MAX_JOBS stay
 
     def run():
         global pending
@@ -178,7 +198,7 @@ def agenda_say(offset):
 
 
 def system(cmd):
-    global pending, silent
+    global pending, silent, voice_job
     if cmd == "silent":
         silent = True
         return {"tier": 1, "say": "Mode silencieux activé, monsieur. Je n'écrirai plus qu'à l'écran.", "ui": "silent"}
@@ -200,6 +220,9 @@ def system(cmd):
         what, power["cmd"] = power["cmd"], None
         threading.Timer(4, subprocess.run, [["osascript", "-e", f'tell application "System Events" to {"restart" if what == "reboot" else "shut down"}']]).start()
         return {"tier": 1, "say": "Entendu, monsieur. Redémarrage dans quelques secondes." if what == "reboot" else "Entendu, monsieur. Extinction dans quelques secondes. Bonne soirée."}
+    if cmd == "confirm" and voice_job and time.time() - voice_job["t"] < 60:
+        task, voice_job = voice_job, None
+        return {"tier": 3, "say": "Entendu, monsieur. C'est lancé.", "job": start_job(task["label"], task["prompt"])}
     if cmd == "end":
         return {"tier": 1, "say": "À bientôt, monsieur.", "ui": "end"}
     if cmd == "clear":
@@ -223,8 +246,8 @@ def system(cmd):
     return {"tier": 1, "say": "Entendu, monsieur. J'envoie.", "job": job}
 
 
-def handle_text(text):
-    res = route(text)
+def handle_text(text, strict=False):
+    res = route(text, strict)
     if res.get("ui") == "end":
         history.clear()
     else:
@@ -247,7 +270,9 @@ def prospect_say(pc):
         return {"tier": 1, "say": "Je n'arrive pas à lire ou mettre à jour la prospection, monsieur."}
 
 
-def route(text):
+def route(text, strict=False):
+    """strict: the text comes from the always-on mic. Speech can be misheard, so a free-form job waits for "valide"."""
+    global voice_job
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
@@ -291,6 +316,9 @@ def route(text):
     r = router.classify(context() + "Demande actuelle : " + text, ask_quick)
     if r["tier"] == 2:
         return {"tier": 2, "p": r["p"], "say": r["answer"]}
+    if strict:
+        voice_job = {"label": text[:60], "prompt": context() + text, "t": time.time()}
+        return {"tier": 3, "p": r["p"], "say": f"J'ai compris : « {text[:120]} ». Dites « valide » pour que je lance cette tâche."}
     say = butler("C'est lancé, monsieur. Je vous préviens dès que c'est prêt.",
                  ["C'est lancé, monsieur. Je me permets de supposer que c'était pour hier."],
                  ["C'est lancé. Je vous déconseille de fixer l'écran : cela ne l'accélère pas."])
@@ -316,14 +344,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def guard(self):
         # Blocks DNS rebinding (Host) and cross-site POSTs (custom header forces a CORS preflight we never answer).
-        if self.headers.get("Host") not in ALLOWED_HOSTS:
+        # Through the remote name every API call also needs the secret token; the page itself is public and harmless.
+        host = self.headers.get("Host")
+        if host not in ALLOWED_HOSTS:
             return False
-        return self.command == "GET" or self.headers.get("X-Jarvis") == "1"
+        key = self.headers.get("X-Jarvis") or ""
+        if host == REMOTE_HOST and urlparse(self.path).path != "/":
+            return hmac.compare_digest(key, TOKEN)
+        return self.command == "GET" or bool(key)
 
     def do_GET(self):
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
-        if self.path == "/":
+        if urlparse(self.path).path == "/":
             body = (ROOT / "web" / "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -340,7 +373,13 @@ class Handler(BaseHTTPRequestHandler):
         global silent
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        if not 0 <= size <= MAX_BODY:
+            return self.send_json({"error": "bad body size"}, 413)
+        body = self.rfile.read(size)
         try:
             if self.path.startswith("/api/voice"):
                 text = voice().transcribe(body)
@@ -353,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"ignored": True, "text": text})
                 if not request:
                     return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
-                return self.send_json({"text": text, **handle_text(request)})
+                return self.send_json({"text": text, **handle_text(request, q.get("strict") == ["1"])})
             if self.path == "/api/tts":  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
                 say = json.loads(body or b"{}").get("text", "")[:400]
                 return self.send_json({"audio": base64.b64encode(voice().speak(say)).decode()} if say and not silent else {})
@@ -398,7 +437,12 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"Jarvis sur http://127.0.0.1:{PORT}  (vault: {VAULT}, moteur: {ENGINE})")
     # iCloud may have evicted vault files to free disk; Python cannot read those directly, `cat` makes the system download them.
-    subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+    def fetch_vault():  # in the background: a slow iCloud download must not keep the server down
+        try:
+            subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+        except subprocess.TimeoutExpired:
+            pass
+    threading.Thread(target=fetch_vault, daemon=True).start()
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
     threading.Thread(target=voice, daemon=True).start()  # same for Whisper and Kokoro
