@@ -35,4 +35,26 @@ assert r.returncode == 0, r.stderr
 # every place that sends a request to Jarvis goes through send(); none of them may bypass it
 assert not re.search(r"answer\((?:await post|r,)", html), "a call site bypasses send()"
 assert len(re.findall(r"\bsend\(post\(", html)) == 3  # typed text, push-to-talk, hands-free
+
+# third-party scripts only run if their bytes match the pinned hash
+for tag in re.findall(r"<script [^>]*src=\"https://[^>]*>", html):
+    assert re.search(r'integrity="sha384-[A-Za-z0-9+/=]{64}"', tag) and 'crossorigin="anonymous"' in tag, tag
+
+# reports are fetched when a job finishes, on demand, or every 30 s: never on each 3 s tick
+src = re.search(r"const outState = .*?\n\}\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", f"""
+const assert = require("assert");
+{src}
+const run = (id) => ({{ id, status: "running" }}), done = (id) => ({{ id, status: "done" }});
+assert.strictEqual(needOutputs([run("a")], 0, false), true);          // first load
+assert.strictEqual(needOutputs([run("a")], 3000, false), false);      // quiet tick: no download
+assert.strictEqual(needOutputs([done("a")], 6000, false), true);      // a job just finished
+assert.strictEqual(needOutputs([done("a")], 9000, false), false);
+assert.strictEqual(needOutputs([done("a")], 9100, true), true);       // asked for (after a reply)
+assert.strictEqual(needOutputs([done("a")], 9100 + 31000, false), true); // the 30 s safety net
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+
+# the Maison message is given to home() so the panel rebuild cannot wipe it
+assert 'home(r.say || r.error || "")' in html and "box.lastChild.textContent = say" in html
 print("web ok")

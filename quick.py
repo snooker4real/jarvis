@@ -10,8 +10,8 @@ MAX_TURNS = 15  # the process remembers every turn: restart it now and then so t
 
 
 class Quick:
-    def __init__(self, cwd, cmd=CMD):
-        self.cwd, self.cmd, self.proc, self.turns, self.lock = cwd, cmd, None, 0, threading.Lock()
+    def __init__(self, cwd, cmd=CMD, timeout=60):
+        self.cwd, self.cmd, self.timeout, self.proc, self.turns, self.lock = cwd, cmd, timeout, None, 0, threading.Lock()
 
     def _start(self):
         self.proc = subprocess.Popen(self.cmd, cwd=self.cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -27,11 +27,16 @@ class Quick:
                         self._start()
                     self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
                     self.proc.stdin.flush()
-                    for line in self.proc.stdout:
-                        e = json.loads(line)
-                        if e.get("type") == "result":
-                            self.turns += 1
-                            return e.get("result") or ""
+                    stuck = threading.Timer(self.timeout, self.proc.kill)  # a hung process would hold the lock, and every later question, forever
+                    stuck.start()
+                    try:
+                        for line in self.proc.stdout:
+                            e = json.loads(line)
+                            if e.get("type") == "result":
+                                self.turns += 1
+                                return e.get("result") or ""
+                    finally:
+                        stuck.cancel()
                     raise OSError("quick process closed")
                 except (OSError, ValueError):
                     self.close()

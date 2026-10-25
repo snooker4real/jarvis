@@ -103,7 +103,8 @@ def tv(action, arg=None):
         tv_key("KEY_POWER")
         return "La télé est éteinte, monsieur."
     if action == "vol":
-        tv_key("KEY_VOLUP" if arg > 0 else "KEY_VOLDOWN", times=abs(arg))
+        n = int(arg)  # the dashboard sends this number as is: cap the key presses
+        tv_key("KEY_VOLUP" if n > 0 else "KEY_VOLDOWN", times=min(abs(n), 20))
         return "C'est réglé, monsieur."
     if action == "mute":
         tv_key("KEY_MUTE")
@@ -112,7 +113,7 @@ def tv(action, arg=None):
         if arg in ("+", "-"):
             tv_key("KEY_CHUP" if arg == "+" else "KEY_CHDOWN")
         else:
-            tv_key(*[f"KEY_{d}" for d in str(int(arg))], "KEY_ENTER")
+            tv_key(*[f"KEY_{d}" for d in str(max(0, min(999, int(arg))))], "KEY_ENTER")
         return "Chaîne changée, monsieur."
     tv_key(TV_KEYS[action])
     return "C'est fait, monsieur."

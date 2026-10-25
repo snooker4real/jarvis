@@ -188,8 +188,8 @@
 </style>
 </head>
 <body>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
 <div class="app">
   <header class="grid grid-cols-1 items-center gap-3 text-center lg:grid-cols-[1fr_auto_1fr] lg:text-left">
     <div class="logo"><img src="/logo.svg" width="42" height="42" alt=""><span>J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></span></div>
@@ -394,7 +394,7 @@ async function answer(res, spoken = false) {
   if (res.ui === "silent" || res.ui === "voice") setSilent(res.ui === "silent");
   if (res.ui === "clear") { closeViewer(); $("reply").textContent = res.say; }
   const voice = spoken && !silent && res.say ? post("/api/tts", JSON.stringify({ text: res.say })) : null; // synthesis runs while the page updates
-  if (res.open) await refresh().then(() => show(res.open));
+  if (res.open) await refresh(true).then(() => show(res.open));
   else refresh();
   const v = voice && (await voice);
   if (v?.audio) await play(v.audio);
@@ -412,9 +412,17 @@ function announce(id) {
   });
 }
 
-async function refresh() {
-  const [jobs, outs] = await Promise.all([get("/api/jobs"), get("/api/outputs")]);
-  outputs = outs;
+// The reports' text is most of the traffic: fetch it when a job has finished, after a reply, or every 30 s, not on every 3 s tick.
+const outState = { key: null, at: 0 };
+function needOutputs(jobs, now, force) {
+  const key = jobs.filter((j) => j.status !== "running").map((j) => j.id).join();
+  const stale = force || key !== outState.key || now - outState.at > 30000;
+  if (stale) { outState.key = key; outState.at = now; }
+  return stale;
+}
+async function refresh(force = false) {
+  const jobs = await get("/api/jobs");
+  if (needOutputs(jobs, Date.now(), force)) outputs = await get("/api/outputs");
   running = jobs.filter((j) => j.status === "running").length;
   for (const j of jobs) {
     if (j.status === "running" || seen.has(j.id)) continue;
@@ -429,7 +437,7 @@ async function refresh() {
     d.onclick = () => view(j.label, j.output || "En cours…");
     return d;
   }) : [el("div", "empty", "Aucune tâche.")]));
-  $("outputs").replaceChildren(...(outs.length ? outs.map((o) => { const d = el("div", "item", o.name); d.onclick = () => show(o.path); return d; })
+  $("outputs").replaceChildren(...(outputs.length ? outputs.map((o) => { const d = el("div", "item", o.name); d.onclick = () => show(o.path); return d; })
     : [el("div", "empty", "Aucun rapport.")]));
 }
 
@@ -493,10 +501,9 @@ lights(); setInterval(() => { if (!document.activeElement || document.activeElem
 // TV, Apple TV, HomePod and Shortcuts (home.py); the same (device, action, arg) the voice router produces.
 async function homeAct(device, action, arg) {
   const r = await post("/api/home", JSON.stringify({ device, action, arg }));
-  $("home-say").textContent = r.say || r.error || "";
-  home();
+  home(r.say || r.error || "");
 }
-async function home() {
+async function home(say = "") { // `say` is shown again after the rebuild: a refresh used to wipe "Netflix est lancé" within seconds
   let s; try { s = await get("/api/home"); } catch (e) { s = null; }
   const box = $("home");
   if (!s || s.error) return box.replaceChildren(el("div", "empty", "Maison indisponible."));
@@ -522,7 +529,7 @@ async function home() {
     sel.onchange = () => { if (sel.value) homeAct("atv", "app", sel.value); sel.value = ""; };
     box.children[1].querySelector(".acts").append(sel);
   }
-  box.lastChild.id = "home-say";
+  box.lastChild.id = "home-say"; box.lastChild.textContent = say;
 }
 home(); setInterval(home, 60000);
 
@@ -577,7 +584,7 @@ get("/api/skills").then((skills) => {
     const b = el("button", "orb");
     b.title = s.description; b.setAttribute("aria-label", `/${s.name} : ${s.description}`);
     b.append(icon(s.name), el("span", null, s.name));
-    b.onclick = () => post("/api/run", JSON.stringify({ skill: s.name })).then(refresh);
+    b.onclick = () => post("/api/run", JSON.stringify({ skill: s.name })).then(() => refresh());
     return b;
   }));
 });

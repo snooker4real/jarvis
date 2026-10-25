@@ -18,6 +18,8 @@ home.tv_on = lambda: True
 assert home.do("tv", "vol", 3) and keys[-1] == (("KEY_VOLUP",), 3) and home.do("tv", "vol", -2) and keys[-1] == (("KEY_VOLDOWN",), 2)
 home.do("tv", "channel", 12); assert keys[-1] == (("KEY_1", "KEY_2", "KEY_ENTER"), 1)
 home.do("tv", "channel", "+"); assert keys[-1] == (("KEY_CHUP",), 1)
+home.do("tv", "vol", 10**9); assert keys[-1] == (("KEY_VOLUP",), 20)  # a huge request from the dashboard is capped
+home.do("tv", "channel", 10**9); assert keys[-1] == (("KEY_9", "KEY_9", "KEY_9", "KEY_ENTER"), 1)
 home.do("tv", "off"); assert keys[-1] == (("KEY_POWER",), 1)
 home.tv_on = lambda: False
 keys.clear(); assert "éteinte" in home.do("tv", "off") and not keys  # already off: no key that would turn it ON
