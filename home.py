@@ -29,6 +29,7 @@ TV_KEYS = {"home": "KEY_HOME", "back": "KEY_RETURN", "menu": "KEY_MENU", "ok": "
            "left": "KEY_LEFT", "right": "KEY_RIGHT", "play": "KEY_PLAY", "pause": "KEY_PAUSE", "next": "KEY_FF", "previous": "KEY_REWIND"}
 ATV_KEYS = {"home": "home", "back": "menu", "menu": "menu", "ok": "select", "up": "up", "down": "down", "left": "left", "right": "right",
             "play": "play", "pause": "pause", "toggle": "play_pause", "next": "next", "previous": "previous"}
+APPS_CACHE = CFG.with_name(".jarvis-apps.json")  # names of every app on the Apple TV, so the voice router can recognise them without asking the box
 NO_ATV = "L'Apple TV n'est pas encore appairée avec Jarvis, monsieur."
 
 
@@ -143,6 +144,21 @@ def playing(dev):
     return run_pyatv(dev, fn)
 
 
+def app_names():
+    try:
+        return json.loads(APPS_CACHE.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def refresh_apps():
+    async def fn(box):
+        return sorted({a.name.replace("\xa0", " ") for a in await box.apps.app_list()}, key=str.lower)
+    names = run_pyatv("atv", fn)
+    APPS_CACHE.write_text(json.dumps(names, ensure_ascii=False))
+    return names
+
+
 def atv(action, arg=None, dev="atv"):
     if dev == "atv" and not cfg()["atv"].get("credentials"):
         return NO_ATV  # unpaired, pyatv would accept the command and do nothing
@@ -158,7 +174,9 @@ def atv(action, arg=None, dev="atv"):
             await box.audio.set_volume(level)
         elif action == "app":  # any installed app by name, else the usual ones by bundle id
             wanted = norm(arg)
-            found = next((a for a in await box.apps.app_list() if wanted in norm(a.name)), None)
+            listed = await box.apps.app_list()
+            APPS_CACHE.write_text(json.dumps(sorted({a.name.replace("\xa0", " ") for a in listed}, key=str.lower), ensure_ascii=False))
+            found = next((a for a in listed if norm(a.name.replace("\xa0", " ")) == wanted), None) or next((a for a in listed if wanted in norm(a.name.replace("\xa0", " "))), None)
             bundle = found.identifier if found else ATV_APPS.get(wanted)
             if not bundle:
                 return f"Je ne trouve pas l'application {arg} sur l'Apple TV, monsieur."
@@ -235,4 +253,4 @@ def status():
             ("atv", lambda: {**playing("atv"), "paired": bool(c["atv"].get("credentials"))})]
     with ThreadPoolExecutor(3) as ex:
         out = dict(ex.map(lambda j: ask(*j), jobs))
-    return {**out, "shortcuts": c.get("shortcuts", []), "apps": sorted(ATV_APPS)}
+    return {**out, "shortcuts": c.get("shortcuts", []), "apps": sorted(ATV_APPS), "all_apps": app_names()}

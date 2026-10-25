@@ -469,5 +469,6 @@ if __name__ == "__main__":
     threading.Thread(target=fetch_vault, daemon=True).start()
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
+    threading.Thread(target=lambda: home.refresh_apps() if not home.app_names() else None, daemon=True).start()  # the Apple TV's app names, once
     threading.Thread(target=voice, daemon=True).start()  # same for Whisper and Kokoro
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

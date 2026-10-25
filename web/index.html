@@ -477,6 +477,12 @@ async function home() {
     row("HomePod", media("homepod", s.homepod), [["⏯", "homepod", "toggle"], ["⏮", "homepod", "previous"], ["⏭", "homepod", "next"], ["vol −", "homepod", "vol", -10], ["vol +", "homepod", "vol", 10]]),
     ...(s.shortcuts.length ? [row("Raccourcis", "", s.shortcuts.map((n) => [n, "shortcut", "run", n]))] : []),
     el("div", "meta"));
+  if (s.atv && s.atv.paired && s.all_apps && s.all_apps.length) {
+    const sel = el("select"); sel.append(new Option(`Toutes les applis (${s.all_apps.length})`, ""));
+    s.all_apps.forEach((a) => sel.append(new Option(a, a)));
+    sel.onchange = () => { if (sel.value) homeAct("atv", "app", sel.value); sel.value = ""; };
+    box.children[1].querySelector(".acts").append(sel);
+  }
   box.lastChild.id = "home-say";
 }
 home(); setInterval(home, 60000);
