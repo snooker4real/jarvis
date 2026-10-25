@@ -87,4 +87,9 @@ assert media_cmd("pause") == ("auto", "pause", None) and media_cmd("mets pause s
 assert media_cmd("fais une pause de dix minutes pour le déjeuner") is None and media_cmd("mode lecture") is None
 assert media_cmd("lance le raccourci Mode lecture") == ("shortcut", "run", "Mode lecture") and media_cmd("éteins la lumière") is None
 assert media_cmd("qu'est-ce qui joue") == ("auto", "now", None) and media_cmd("retour sur la télé") == ("tv", "back", None)
+# apps on the TV always go to the Apple TV, whatever the verb or the app
+for text, app in [("mets Canal+ sur la télé", "canal+"), ("démarre Plex sur la télé", "plex"), ("passe sur Crunchyroll sur la télé", "crunchyroll"),
+                  ("je veux regarder Netflix", "netflix"), ("mets la chaîne Arte sur la télé", "arte"), ("va sur Spotify sur l'Apple TV", "spotify")]:
+    assert media_cmd(text) == ("atv", "app", app), text
+assert media_cmd("mets le son sur la télé") is None and media_cmd("mets pause sur la télé") == ("tv", "pause", None)
 print("router media ok")
