@@ -318,6 +318,12 @@ function renderMd(target, md) {
   });
 }
 
+// A failed request (server restarting, phone offline) must neither freeze the page on "Je traite…" nor end a hands-free session.
+async function send(request, spoken) {
+  try { await answer(await request, spoken); return true; }
+  catch (e) { $("reply").textContent = "Jarvis ne répond pas, monsieur. Réessayez dans un instant."; return false; }
+}
+
 let outputs = [];
 function view(title, md) { $("viewer-title").textContent = title; renderMd($("viewer"), md); $("viewerPanel").classList.remove("hidden"); }
 function closeViewer() { $("viewerPanel").classList.add("hidden"); }
@@ -582,7 +588,7 @@ $("ask").onsubmit = (e) => {
   if (!text) return;
   e.target.text.value = "";
   $("reply").textContent = "…";
-  post("/api/ask", JSON.stringify({ text })).then((r) => answer(r, false));
+  send(post("/api/ask", JSON.stringify({ text })), false);
 };
 
 let rec = null;
@@ -600,7 +606,7 @@ async function toggleMic() {
     $("mic").classList.remove("rec");
     $("reply").textContent = "Je traite ce que vous avez dit…";
     new Blob(chunks, { type: chunks[0]?.type }).arrayBuffer()
-      .then((buf) => post("/api/voice", buf, "application/octet-stream")).then((r) => answer(r, true));
+      .then((buf) => send(post("/api/voice", buf, "application/octet-stream"), true));
   };
   rec.start();
   $("mic").classList.add("rec");
@@ -660,7 +666,7 @@ async function startSession() {
     $("reply").textContent = "…";
     const body = await new Blob(chunks, { type: chunks[0]?.type }).arrayBuffer();
     const awake = Date.now() < awakeUntil ? 1 : 0;
-    await answer(await post(`/api/voice?wake=1&awake=${awake}`, body, "application/octet-stream"), true);
+    await send(post(`/api/voice?wake=1&awake=${awake}`, body, "application/octet-stream"), true);
     if (!awake && session) $("reply").textContent = $("reply").textContent || "Dites « Hey Jarvis ».";
   }
 }

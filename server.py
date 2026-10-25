@@ -53,8 +53,9 @@ CLAUDE_TOOLS = (  # no Bash and no send tool on purpose: sending needs the "vali
     + [GMAIL + t for t in ("search_threads", "get_thread", "get_message", "get_draft", "list_drafts", "create_draft")]
     + [CAL + t for t in ("list_events", "search_events", "get_event", "list_calendars", "suggest_time")]
 )
-PRIVATE_JOBS = {"email-recap", "daily-plan"}  # they read mail bodies and events (untrusted text): no web tool to send it out, no draft to leak it into
-WEB_TOOLS = {"WebSearch", "WebFetch", GMAIL + "create_draft"}
+PRIVATE_JOBS = {"email-recap", "daily-plan"}  # they always read mail bodies and events (untrusted text)
+MAIL_WORDS = re.compile(r"mails?|brouillon|gmail|agenda|calendrier|rendez-vous|r[ée]union", re.I)
+WEB_TOOLS = {"WebSearch", "WebFetch"}
 NO_EDIT = ["Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"]  # a job must not rewrite the skills, the vault rules or the Obsidian plugin (it holds the phone token); an Edit rule also covers Write
 SEND_TOOL = GMAIL + "send_message"
 REPEATABLE = {"linkedin-post"}  # a new request means a new topic: never answer with today's old note
@@ -70,8 +71,14 @@ silent = False  # meeting mode: text only, shared by every device
 _voice = None
 
 
-def tools_for(label):
-    return [t for t in CLAUDE_TOOLS if t not in WEB_TOOLS] if label in PRIVATE_JOBS else CLAUDE_TOOLS
+def tools_for(label, request=""):
+    """Never mail and web together: text read from a mail could tell a job that has both to send it out.
+    A request that touches mail or agenda gets no web (and a mail-reading skill no draft either); any other request gets no mail or agenda."""
+    if label in PRIVATE_JOBS:
+        return [t for t in CLAUDE_TOOLS if t not in WEB_TOOLS and t != GMAIL + "create_draft"]
+    if MAIL_WORDS.search(request):
+        return [t for t in CLAUDE_TOOLS if t not in WEB_TOOLS]
+    return [t for t in CLAUDE_TOOLS if not t.startswith((GMAIL, CAL))]
 
 
 def work_cmd(prompt, extra=(), tools=CLAUDE_TOOLS):
@@ -103,6 +110,9 @@ def skill_prompt(skill, request=""):
 
 def start_job(label, prompt, extra=()):
     global pending
+    for j in jobs.values():
+        if j["label"] == label and j["status"] == "running":
+            return j["id"]  # a double tap or a repeated request joins the job already running instead of paying for a second one
     job_id = uuid.uuid4().hex[:8]
     jobs[job_id] = {"id": job_id, "label": label, "status": "running", "output": "", "started": time.time(), "announced": False}
     for k in sorted((k for k, j in jobs.items() if j["status"] != "running"), key=lambda k: jobs[k]["started"])[:max(0, len(jobs) - MAX_JOBS)]:
@@ -113,7 +123,7 @@ def start_job(label, prompt, extra=()):
         try:
             if label in ICLOUD_SKILLS:
                 icloud.collect(VAULT, ICLOUD_SKILLS[label])
-            p = subprocess.run(work_cmd(prompt, extra, tools_for(label)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
+            p = subprocess.run(work_cmd(prompt, extra, tools_for(label, prompt)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
             out = (p.stdout or p.stderr)[-4000:]
             jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
             m = re.search(r"BROUILLON_PRET:\s*([A-Za-z0-9_-]{1,64})", out)  # the id is validated: it ends up in a later prompt
