@@ -3,6 +3,18 @@ import server
 assert not any("send" in t for t in server.CLAUDE_TOOLS)  # sending must go through the "valide" job only
 assert server.SEND_TOOL.endswith("send_message") and server.SEND_TOOL not in server.CLAUDE_TOOLS
 
+# jobs that read untrusted mail get no way out: no web tool, no draft to leak into; the other jobs keep them
+for job in server.PRIVATE_JOBS:
+    t = server.tools_for(job)
+    assert not {"WebFetch", "WebSearch"} & set(t) and not any(x.endswith("create_draft") for x in t)
+    assert any(x.endswith("get_thread") for x in t) or job == "daily-plan"  # still able to read what it is for
+assert "WebFetch" in server.tools_for("morning-brief") and server.tools_for("Fais-moi un truc") == server.CLAUDE_TOOLS
+# a job can neither rewrite the skills / vault rules nor the Obsidian plugin, and the deny list comes after the allowed tools
+cmd = server.work_cmd("x", [server.SEND_TOOL], server.tools_for("email-recap"))
+deny = cmd[cmd.index("--disallowedTools") + 1:]
+assert deny == server.NO_EDIT and {"Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"} <= set(deny)
+assert server.SEND_TOOL in cmd[:cmd.index("--disallowedTools")] and "WebFetch" not in cmd
+
 server.pending = None
 assert server.system("confirm")["say"].startswith("Rien en attente")  # nothing pending: nothing runs
 server.pending = {"draft": "r123", "label": "x", "t": 0}  # stale (epoch): expired

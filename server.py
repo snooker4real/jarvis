@@ -53,6 +53,9 @@ CLAUDE_TOOLS = (  # no Bash and no send tool on purpose: sending needs the "vali
     + [GMAIL + t for t in ("search_threads", "get_thread", "get_message", "get_draft", "list_drafts", "create_draft")]
     + [CAL + t for t in ("list_events", "search_events", "get_event", "list_calendars", "suggest_time")]
 )
+PRIVATE_JOBS = {"email-recap", "daily-plan"}  # they read mail bodies and events (untrusted text): no web tool to send it out, no draft to leak it into
+WEB_TOOLS = {"WebSearch", "WebFetch", GMAIL + "create_draft"}
+NO_EDIT = ["Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"]  # a job must not rewrite the skills, the vault rules or the Obsidian plugin (it holds the phone token); an Edit rule also covers Write
 SEND_TOOL = GMAIL + "send_message"
 REPEATABLE = {"linkedin-post"}  # a new request means a new topic: never answer with today's old note
 ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source each skill refreshes right before it runs
@@ -67,10 +70,14 @@ silent = False  # meeting mode: text only, shared by every device
 _voice = None
 
 
-def work_cmd(prompt, extra=()):
-    if ENGINE == "codex":
+def tools_for(label):
+    return [t for t in CLAUDE_TOOLS if t not in WEB_TOOLS] if label in PRIVATE_JOBS else CLAUDE_TOOLS
+
+
+def work_cmd(prompt, extra=(), tools=CLAUDE_TOOLS):
+    if ENGINE == "codex":  # shortcut: codex has no per-path deny list, only its workspace sandbox; the protections above are claude-only
         return ["codex", "exec", "--sandbox", "workspace-write", prompt]
-    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *CLAUDE_TOOLS, *extra]
+    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *tools, *extra, "--disallowedTools", *NO_EDIT]
 
 
 def context():
@@ -106,7 +113,7 @@ def start_job(label, prompt, extra=()):
         try:
             if label in ICLOUD_SKILLS:
                 icloud.collect(VAULT, ICLOUD_SKILLS[label])
-            p = subprocess.run(work_cmd(prompt, extra), cwd=VAULT, capture_output=True, text=True, timeout=1800)
+            p = subprocess.run(work_cmd(prompt, extra, tools_for(label)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
             out = (p.stdout or p.stderr)[-4000:]
             jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
             m = re.search(r"BROUILLON_PRET:\s*([A-Za-z0-9_-]{1,64})", out)  # the id is validated: it ends up in a later prompt
