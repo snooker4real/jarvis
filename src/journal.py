@@ -2,7 +2,7 @@
 
 With the TimescaleDB extension the time-stamped tables are hypertables (one chunk per day) and the one-month retention is a native policy
 that drops whole days; without it they are plain tables and `purge` deletes the old rows. Finished jobs sit in a plain table either way
-(few rows, and a primary key). JARVIS_PG is the connection string (default: the local `jarvis` database). Job reports and requests can hold
+(few rows, and a primary key). JARVIS_PG is the connection string (default: the `jarvis` role on the local `jarvis` database, password in ~/.pgpass). Job reports and requests can hold
 private text: keep that database private to your user. A database that is down never breaks Jarvis: writes log the error, wait 30 s and
 carry on, and the dashboard keeps its in-memory jobs.
 """
@@ -15,7 +15,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-DSN = os.environ.get("JARVIS_PG") or "dbname=jarvis"
+DSN = os.environ.get("JARVIS_PG") or "host=127.0.0.1 dbname=jarvis user=jarvis"  # the password comes from ~/.pgpass, never from the code or the plists
 KEEP_DAYS = 30
 TABLES = {"jobs": "started", "messages": "t", "actions": "t", "scans": "t", "vitals": "t"}  # table -> its time column
 HYPER = ("messages", "actions", "scans", "vitals")

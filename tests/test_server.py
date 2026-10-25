@@ -188,6 +188,25 @@ assert rcall("GET", "/fonts/nope.ttf", "phone.test") == 404 and rcall("GET", "/f
 assert rcall("GET", "/orbs/nope.gif", "phone.test") == 404 and rcall("POST", "/logo.svg", "phone.test", "x") == 404
 assert call("POST", "/api/silent", local, "1", "x", str(server.MAX_BODY + 1)) == 413 and call("POST", "/api/silent", local, "1", "x", "abc") == 413
 
+# the always-on mic (strict) is only obeyed when the words start with the name: its detector also fires on TV and conversation
+class V:
+    text = ""
+    transcribe = staticmethod(lambda audio: V.text)
+server.voice = lambda: V
+seen = []
+server.handle_text = lambda text, strict=False: seen.append(text) or {"say": "ok", "tier": 1}
+def hear(text, qs):
+    V.text = text
+    st, body = call("POST", "/api/voice" + qs, local, "1", "x", full=True)
+    return st, json.loads(body)
+assert hear("Le premier ministre de la République a dit", "?strict=1")[1].get("ignored") and not seen  # TV: not a call, nothing runs
+assert hear("Hey Jarvis, ouvre Discord", "?strict=1")[1]["say"] == "ok" and seen == ["ouvre Discord"]
+assert hear("Hey Jarvis", "?strict=1")[1]["say"] == "Oui, monsieur ?"  # the name alone: Jarvis listens
+assert hear("ouvre Discord", "?wake=1")[1].get("ignored")  # the page's hands-free session, as before
+assert hear("ouvre Discord", "?wake=1&awake=1")[1]["say"] == "ok"  # conversation still open: no name needed
+assert hear("ouvre Discord", "")[1]["say"] == "ok"  # push-to-talk: you pressed the button
+seen.clear()
+
 # the jobs list leaves the reports out (it is polled every 3 s); one report is fetched on its own
 server.jobs.clear()
 server.jobs["a1"] = {"id": "a1", "label": "x", "status": "done", "output": "R" * 4000, "started": 1.0, "announced": True}

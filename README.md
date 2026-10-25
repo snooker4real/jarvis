@@ -129,7 +129,7 @@ Useful options:
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Your Tailscale name: opens the phone port |
 | `JARVIS_REMOTE_PORT` | The phone port (default `8766`); point `tailscale serve` at it |
-| `JARVIS_PG` | Postgres connection string for the history (default `dbname=jarvis`) |
+| `JARVIS_PG` | Postgres connection string for the history (default: role `jarvis`, password read from `~/.pgpass`) |
 | `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
 | `JARVIS_RESTAUS` | Path of your prospecting repo (optional; default set in `restaus.py`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
@@ -217,6 +217,8 @@ Notes: only Apple's own tools are launched (`ping`, `ifconfig`, `route`), becaus
 
 ```bash
 brew services start postgresql@18 && createdb jarvis
+psql -d postgres -c "CREATE ROLE jarvis LOGIN PASSWORD '<a long random one>'" -c "ALTER DATABASE jarvis OWNER TO jarvis"
+echo '127.0.0.1:5432:jarvis:jarvis:<the same password>' >> ~/.pgpass && chmod 600 ~/.pgpass   # and set pg_hba.conf to scram-sha-256
 brew trust timescale/tap && brew install timescale/tap/timescaledb   # optional: hypertables and the native retention policy
 ```
 
