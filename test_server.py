@@ -1,16 +1,25 @@
+import time
 import server
 
 assert not any("send" in t for t in server.CLAUDE_TOOLS)  # sending must go through the "valide" job only
 assert server.SEND_TOOL.endswith("send_message") and server.SEND_TOOL not in server.CLAUDE_TOOLS
 
-# jobs that read untrusted mail get no way out: no web tool, no draft to leak into; the other jobs keep them
-for job in server.PRIVATE_JOBS:
+# mail and web never meet in one job: text read from a mail could tell a job that has both to send it out
+web, mail = {"WebFetch", "WebSearch"}, lambda t: any(x.startswith((server.GMAIL, server.CAL)) for x in t)
+for job in server.PRIVATE_JOBS:  # the mail-reading skills: no web, and no draft to leak into either
     t = server.tools_for(job)
-    assert not {"WebFetch", "WebSearch"} & set(t) and not any(x.endswith("create_draft") for x in t)
-    assert any(x.endswith("get_thread") for x in t) or job == "daily-plan"  # still able to read what it is for
-assert "WebFetch" in server.tools_for("morning-brief") and server.tools_for("Fais-moi un truc") == server.CLAUDE_TOOLS
+    assert not web & set(t) and not any(x.endswith("create_draft") for x in t) and mail(t)
+for text in ["Quels sont mes derniers emails ?", "écris un email à Paul", "mon agenda de demain", "résume ma boîte Gmail", "prépare ma réunion de 14h", "cherche l'actu IA et envoie-la par mail"]:
+    t = server.tools_for(text[:60], text)
+    assert not web & set(t) and mail(t), text  # a request about mail may read it, but cannot reach the web
+assert any(x.endswith("create_draft") for x in server.tools_for("x", "écris un email à Paul"))  # drafting still works
+for text in ["cherche l'actu IA", "fais-moi un brief", "écris un poème", "/morning-brief"]:
+    t = server.tools_for(text[:60], text)
+    assert web <= set(t) and not mail(t), text  # any other request has the web but cannot read mail or agenda
+assert server.tools_for("envoi x", "Lis le brouillon Gmail d'id r1 avec get_draft") and web.isdisjoint(server.tools_for("envoi x", "Lis le brouillon Gmail d'id r1"))
 # a job can neither rewrite the skills / vault rules nor the Obsidian plugin, and the deny list comes after the allowed tools
 cmd = server.work_cmd("x", [server.SEND_TOOL], server.tools_for("email-recap"))
+assert "WebFetch" not in cmd and any(x.endswith("get_thread") for x in cmd)
 deny = cmd[cmd.index("--disallowedTools") + 1:]
 assert deny == server.NO_EDIT and {"Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"} <= set(deny)
 assert server.SEND_TOOL in cmd[:cmd.index("--disallowedTools")] and "WebFetch" not in cmd
@@ -43,9 +52,25 @@ assert server.route("éteins la lumière")["say"] == "hue off"
 server.hue.spoken = lambda cmd, text: (_ for _ in ()).throw(OSError("bridge down"))
 assert "joindre les lumières" in server.route("éteins la lumière")["say"]  # a dead bridge never becomes a 500
 
+# one running job per name: a double tap must not start (and pay for) a second claude run
+import threading as _th
+gate, real_run = _th.Event(), server.subprocess.run
+server.subprocess.run = lambda *a, **k: gate.wait(5) and type("P", (), {"stdout": "ok", "stderr": "", "returncode": 0})()
+server.jobs.clear()
+j1 = server.start_job("morning-brief", "/morning-brief"); j2 = server.start_job("morning-brief", "/morning-brief")
+assert j1 == j2 and len(server.jobs) == 1  # joins the running one
+assert server.start_job("daily-plan", "/daily-plan") != j1  # another name is another job
+gate.set()
+for _ in range(50):
+    if all(j["status"] != "running" for j in server.jobs.values()):
+        break
+    time.sleep(0.05)
+assert server.start_job("morning-brief", "/morning-brief") != j1  # finished: asking again starts a new one
+server.subprocess.run = real_run
+
 server.jobs.clear()
 for i in range(server.MAX_JOBS + 5):
-    server.jobs[f"old{i}"] = {"status": "done", "started": i}
+    server.jobs[f"old{i}"] = {"label": f"old{i}", "status": "done", "started": i}
 server.subprocess.run = lambda *a, **k: None  # start_job's thread must not call the real claude
 server.work_cmd = lambda *a, **k: ["true"]
 server.start_job("x", "x")
