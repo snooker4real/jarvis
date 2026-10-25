@@ -7,6 +7,7 @@ and Jarvis runs it by name. Settings live in ~/.jarvis-home.json (JARVIS_HOME ov
 shortcut: device addresses are stored, not discovered on every call; edit the file (or re-run pair_home.py) if the router changes an IP.
 """
 import asyncio
+import difflib
 import json
 import os
 import socket
@@ -151,6 +152,17 @@ def app_names():
         return []
 
 
+def match_app(name):
+    """The installed app a spoken name means: exact, else contained, else a near miss of the transcription ("Netflixe", "you tube")."""
+    flat = {norm(n): n for n in app_names() + list(ATV_APPS) if len(n) > 2}
+    want = norm(name).strip().replace(" plus", "+")  # spoken "Canal plus", "Disney plus"
+    if want in flat:
+        return flat[want]
+    if hit := difflib.get_close_matches(want, flat, n=1, cutoff=0.82):
+        return flat[hit[0]]
+    return next((n for k, n in flat.items() if want and len(want) > 2 and want in k), None)
+
+
 def refresh_apps():
     async def fn(box):
         return sorted({a.name.replace("\xa0", " ") for a in await box.apps.app_list()}, key=str.lower)
@@ -173,7 +185,7 @@ def atv(action, arg=None, dev="atv"):
             level = arg[1] if isinstance(arg, tuple) else max(0, min(100, box.audio.volume + arg))
             await box.audio.set_volume(level)
         elif action == "app":  # any installed app by name, else the usual ones by bundle id
-            wanted = norm(arg)
+            wanted = norm(match_app(arg) or arg)
             listed = await box.apps.app_list()
             APPS_CACHE.write_text(json.dumps(sorted({a.name.replace("\xa0", " ") for a in listed}, key=str.lower), ensure_ascii=False))
             found = next((a for a in listed if norm(a.name.replace("\xa0", " ")) == wanted), None) or next((a for a in listed if wanted in norm(a.name.replace("\xa0", " "))), None)

@@ -81,7 +81,7 @@ assert media_cmd("baisse le volume du HomePod") == ("homepod", "vol", -10) and m
 assert media_cmd("mets le volume de la télé à 30") is None  # the TV has no exact level: model or nothing
 assert media_cmd("passe sur HDMI 2") is None and media_cmd("chaîne suivante") == ("tv", "channel", "+") and media_cmd("coupe le son") == ("tv", "mute", None)
 assert media_cmd("lance Netflix sur la télé") == ("atv", "app", "netflix") and media_cmd("lance Netflix sur l'Apple TV") == ("atv", "app", "netflix")
-assert media_cmd("lance l'application Canal+ sur la télé") == ("atv", "app", "canal+") and media_cmd("mets Disney sur l'Apple TV") == ("atv", "app", "disney")
+assert media_cmd("lance l'application Canal+ sur la télé")[2].lower().startswith("canal") and media_cmd("mets Disney sur l'Apple TV")[2].lower().startswith("disney")
 assert media_cmd("ouvre Netflix") is None  # no device named: a Mac app
 assert media_cmd("pause") == ("auto", "pause", None) and media_cmd("mets pause sur l'apple tv") == ("atv", "pause", None)
 assert media_cmd("fais une pause de dix minutes pour le déjeuner") is None and media_cmd("mode lecture") is None
@@ -97,4 +97,7 @@ import home
 home.app_names = lambda: ["ARTE", "Crunchyroll", "App Store"]  # what the Apple TV would list
 assert media_cmd("mets Arte") == ("atv", "app", "ARTE") and media_cmd("regarde App Store") == ("atv", "app", "App Store")
 assert media_cmd("mets de la musique") is None
+assert media_cmd("Mais Netflix sur la télé.") and media_cmd("Mais Netflix sur la télé.")[:2] == ("atv", "app")
+assert media_cmd("Netflix sur la télé")[:2] == ("atv", "app") and media_cmd("mets le son sur la télé") is None
+assert media_cmd("mets Netflixe sur la télé")[:2] == ("atv", "app") and media_cmd("mets le son sur la télé") is None
 print("router media ok")

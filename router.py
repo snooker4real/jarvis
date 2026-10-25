@@ -128,6 +128,24 @@ D_TV = re.compile(r"\bt[ée]l[ée]\w*|\btv\b", re.I)
 D_ATV = re.compile(r"\bapple ?tv\b", re.I)
 D_POD = re.compile(r"\bhome ?pod\b|\benceintes?\b|\bmusique\b", re.I)
 APPS = r"netflix|youtube|prime(?: video)?|disney\+?|spotify|plex|canal\+?|arte|crunchyroll|twitch|tf1\+?|hbo(?: max)?|molotov|france ?tv|paramount\+?|deezer"
+def home_name(name):
+    import home
+    return home.match_app(name) or name.strip().lower()
+
+
+def app_before_device(text):
+    """"Mais Netflix sur la télé": whatever the verb became in transcription, an installed app name right before "sur la télé" is enough."""
+    import home
+    m = re.search(r"(.+?)\s+(?:sur|dans)\s+(?:la\s+|le\s+|l')?(?:tele\w*|tv\b|apple ?tv)", home.norm(text))
+    if not m:
+        return None
+    names = sorted(home.app_names() + list(home.ATV_APPS), key=len, reverse=True)
+    head = m.group(1).strip()
+    exact = next((n for n in names if len(n) > 2 and re.search(rf"(?:^|\s){re.escape(home.norm(n))}$", head)), None)
+    words = head.split()
+    return exact or home.match_app(" ".join(words[-2:])) or (home.match_app(words[-1]) if words else None)
+
+
 def installed_app(text):
     """The longest Apple TV app name (accents and case ignored) right after a watch verb, from the cached list plus the usual ones."""
     import home
@@ -140,7 +158,7 @@ def installed_app(text):
     return next((n for n in names if len(n) > 2 and re.match(rf"{re.escape(home.norm(n))}(?:\s|$)", rest)), None)
 
 
-APP_VERB = r"(?:lance|ouvre|d[ée]marre|mets|met|passe(?: sur)?|va sur|regarde|joue)"
+APP_VERB = r"(?:lance|ouvre|d[ée]marre|mets|met|mais|mes|passe(?: sur)?|va sur|regarde|joue)"  # "mais"/"mes": how Whisper often hears "mets"
 NOT_APP = re.compile(r"^(?:le\s+)?(?:son|volume|pause|lecture|muet|silence|t[ée]l[ée]\w*|tv|apple ?tv|la t[ée]l[ée]\w*)$|^\d+$", re.I)
 SHORTCUT = re.compile(r"\b(?:lance|ex[ée]cute|d[ée]clenche)\s+(?:le\s+)?raccourci\s+(.+?)[.!?\s]*$", re.I)
 TRANSPORT = {"pause": r"pause", "play": r"play|reprends(?: la lecture)?|relance la musique", "next": r"suivante?|piste suivante|morceau suivant",
@@ -173,10 +191,12 @@ def media_cmd(text):
     if dev in ("tv", "atv"):
         m = re.search(rf"\b{APP_VERB}\s+(?:moi\s+)?(?:l'appli(?:cation)?\s+|la cha[iî]ne\s+)?(.+?)\s+(?:sur|dans)\s+(?:la\s+|le\s+|l'|ma\s+|mon\s+)", text, re.I)
         m = m if m and not NOT_APP.match(m.group(1).strip()) else None
+        if not m and (name := app_before_device(text)):
+            return ("atv", "app", name)
     if not m and (name := installed_app(text)):  # any app installed on the Apple TV, named after mets / regarde / joue / passe sur
         return ("atv", "app", name)
     if m:
-        return ("atv", "app", m.group(1).strip().lower())
+        return ("atv", "app", home_name(m.group(1)))
     short = len(text.split()) <= 4  # a bare "pause" or "suivant" is a command; "fais une pause" in a long sentence is not
     for action, words in TRANSPORT.items():
         if re.search(rf"\b(?:{words})\b", text, re.I) and (dev or short):
