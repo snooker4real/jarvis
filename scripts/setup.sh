@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install Jarvis: Python env, Kokoro voice models, vault, Obsidian plugin. Safe to re-run.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 VAULT="${JARVIS_VAULT:-$HOME/Documents/Jarvis Vault}"
 KOKORO="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 
@@ -10,7 +10,7 @@ KOKORO="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-file
 
 mkdir -p bin models
 # read-only calendar reader (needs Xcode command line tools); without it the agenda falls back to slower AppleScript
-swiftc -O -o bin/agenda agenda.swift || echo "swiftc indisponible : l'agenda iCloud utilisera AppleScript (plus lent)"
+swiftc -O -o bin/agenda native/agenda.swift || echo "swiftc indisponible : l'agenda iCloud utilisera AppleScript (plus lent)"
 # the same binary inside an .app: macOS asks for calendar access once for the app, which also covers launchd (a bare binary gets none)
 if [ -x bin/agenda ]; then
   APP=bin/JarvisAgenda.app; rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"; cp bin/agenda "$APP/Contents/MacOS/JarvisAgenda"
@@ -44,9 +44,9 @@ cp obsidian-plugin/{manifest.json,main.js,styles.css} "$VAULT/.obsidian/plugins/
 # secret for the phone: the server asks for it on the remote name; kept in ~/.jarvis-token (readable by you only)
 [ -f ~/.jarvis-token ] || (umask 077; openssl rand -hex 24 > ~/.jarvis-token)
 sed -i '' "s|YOUR-TOKEN|$(cat ~/.jarvis-token)|" "$VAULT/.obsidian/plugins/jarvis/main.js"
-# phone access: JARVIS_PHONE_URL=https://my-mac.my-tailnet.ts.net ./setup.sh
+# phone access: JARVIS_PHONE_URL=https://my-mac.my-tailnet.ts.net ./scripts/setup.sh
 [ -z "${JARVIS_PHONE_URL:-}" ] || sed -i '' "s|https://YOUR-MAC.your-tailnet.ts.net|$JARVIS_PHONE_URL|" "$VAULT/.obsidian/plugins/jarvis/main.js"
 
 echo "Téléphone : ouvre une fois  \$JARVIS_PHONE_URL/?token=\$(cat ~/.jarvis-token)  (la page s'en souvient)."
-echo "OK. Lance : .venv/bin/python server.py  puis ouvre http://127.0.0.1:8765"
+echo "OK. Lance : .venv/bin/python src/server.py  puis ouvre http://127.0.0.1:8765"
 echo "Obsidian : ouvre le vault « $VAULT », active les plugins communautaires puis « Jarvis »."

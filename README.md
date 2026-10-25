@@ -63,30 +63,42 @@ Pick one from the chip in the header; the choice is remembered per device.
                  Obsidian vault (outputs/, wiki/, raw/)
 ```
 
+```
+src/              the Python modules: server, router, voice, ears, home, hue, ...
+web/              the dashboard: index.html, compiled CSS, fonts, logo
+obsidian-plugin/  the Obsidian view
+vault-template/   a starter vault with the skills
+launchd/          LaunchAgent templates
+native/           agenda.swift, the read-only calendar reader
+scripts/          setup, service installer, CSS build, test runner
+tests/            one test_*.py per module
+docs/             README screenshots
+```
+
 | File | Role |
 |---|---|
-| `server.py` | HTTP API, jobs, draft/confirm flow, spoken summaries |
-| `router.py` | Regex rules, system commands, Haiku classification, persona |
-| `voice.py` | Local STT and TTS |
-| `ears.py` | Always-on "Hey Jarvis" on the Mac microphone (openWakeWord) |
-| `quick.py` | A warm Haiku process for fast answers |
-| `home.py`, `pair_home.py` | Samsung TV, Apple TV, HomePod, Shortcuts; one-time pairing |
-| `hue.py` | Philips Hue lights |
-| `icloud.py`, `agenda.swift` | iCloud Mail and Calendar collectors |
-| `github.py`, `restaus.py` | Coding activity from `gh`; optional prospecting repo |
-| `sysinfo.py` | Live Mac vitals |
+| `src/server.py` | HTTP API, jobs, draft/confirm flow, spoken summaries |
+| `src/router.py` | Regex rules, system commands, Haiku classification, persona |
+| `src/voice.py` | Local STT and TTS |
+| `src/ears.py` | Always-on "Hey Jarvis" on the Mac microphone (openWakeWord) |
+| `src/quick.py` | A warm Haiku process for fast answers |
+| `src/home.py`, `src/pair_home.py` | Samsung TV, Apple TV, HomePod, Shortcuts; one-time pairing |
+| `src/hue.py` | Philips Hue lights |
+| `src/icloud.py`, `native/agenda.swift` | iCloud Mail and Calendar collectors |
+| `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
+| `src/sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
-| `web/tailwind.css`, `build-css.sh` | Layout utilities (grid, flex, breakpoints) compiled and minified from the classes used in the page |
+| `web/tailwind.css`, `scripts/build-css.sh` | Layout utilities (grid, flex, breakpoints) compiled and minified from the classes used in the page |
 | `web/fonts/`, `web/logo.svg` | Jura and JetBrains Mono (OFL, self-hosted); the logo, also the tab icon |
 | `obsidian-plugin/` | Obsidian view (iframe on the server) and `chart` code blocks |
 | `vault-template/` | Starter vault with the skills |
-| `launchd/`, `install-services.sh` | LaunchAgent templates and the script that installs them |
+| `launchd/`, `scripts/install-services.sh` | LaunchAgent templates and the script that installs them |
 | `requirements.lock` | Exact versions of the working environment |
-| `test_*.py`, `run_tests.sh` | Tests and the command that runs them all |
+| `tests/`, `scripts/run_tests.sh` | Tests and the command that runs them all |
 
 ## The look
 
-The dashboard is one static page (`web/index.html`) with no build step for the logic. Tailwind only lays things out (grid, flex, breakpoints) and is compiled to `web/tailwind.css`; rebuild it with `./build-css.sh` (needs Node) after changing classes. Everything else is hand-written CSS driven by four variables, so a theme is just data.
+The dashboard is one static page (`web/index.html`) with no build step for the logic. Tailwind only lays things out (grid, flex, breakpoints) and is compiled to `web/tailwind.css`; rebuild it with `./scripts/build-css.sh` (needs Node) after changing classes. Everything else is hand-written CSS driven by four variables, so a theme is just data.
 
 **Add a theme:** add an entry to `THEMES` in `web/index.html`: `ui` (interface colour), `core` (hologram colour), `bg` and `glow` (background), `text`, and optionally `gif`. It appears in the header chip by itself.
 
@@ -99,8 +111,8 @@ Requirements: macOS, Python 3.13, the [Claude Code CLI](https://claude.com/claud
 ```bash
 git clone https://github.com/snooker4real/jarvis.git
 cd jarvis
-./setup.sh            # venv, Whisper/Kokoro models, vault, Obsidian plugin
-.venv/bin/python server.py
+./scripts/setup.sh    # venv, Whisper/Kokoro models, vault, Obsidian plugin
+.venv/bin/python src/server.py
 ```
 
 Open <http://127.0.0.1:8765>. For Obsidian, open the vault, enable community plugins, then enable **Jarvis**.
@@ -122,20 +134,20 @@ Useful options:
 To start Jarvis at login and restart it if it stops, install the LaunchAgents (server, always-on ears, and the page that opens the dashboard):
 
 ```bash
-JARVIS_HOST=my-mac.my-tailnet.ts.net ./install-services.sh   # JARVIS_HOST, JARVIS_APP_DIRS and JARVIS_MIC are optional; --no-load only writes the files
+JARVIS_HOST=my-mac.my-tailnet.ts.net ./scripts/install-services.sh   # JARVIS_HOST, JARVIS_APP_DIRS and JARVIS_MIC are optional; --no-load only writes the files
 ```
 
-Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `setup.sh` installs the exact versions in `requirements.lock`; after changing `requirements.txt`, refresh it with `.venv/bin/pip freeze > requirements.lock` and keep its two header lines.
+Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `scripts/setup.sh` installs the exact versions in `requirements.lock`; after changing `requirements.txt`, refresh it with `.venv/bin/pip freeze > requirements.lock` and keep its two header lines.
 
 Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
 
 ## Tests
 
 ```bash
-./run_tests.sh
+./scripts/run_tests.sh
 ```
 
-One command runs every `test_*.py` and exits non-zero if any fails. They cover the routing rules, the access guard and the draft/confirm flow (no send tool by default, "valide" with nothing pending does nothing, the recipient is spoken and checked), which tools each kind of job gets, the report sanitiser, the page's own logic (run with Node), the home, lights and agenda code, iCloud parsing and fallback, the system sampler, the LaunchAgent templates and the dependency lock.
+One command runs every `tests/test_*.py` and exits non-zero if any fails. They cover the routing rules, the access guard and the draft/confirm flow (no send tool by default, "valide" with nothing pending does nothing, the recipient is spoken and checked), which tools each kind of job gets, the report sanitiser, the page's own logic (run with Node), the home, lights and agenda code, iCloud parsing and fallback, the system sampler, the LaunchAgent templates and the dependency lock.
 
 ## Known limits
 
@@ -160,10 +172,10 @@ MIT
 
 ```bash
 .venv/bin/pip install openwakeword pvrecorder
-.venv/bin/python ears.py        # JARVIS_MIC=<index> to pick a microphone
+.venv/bin/python src/ears.py        # JARVIS_MIC=<index> to pick a microphone
 ```
 
-`./install-services.sh` also starts it at login. The wake word model is English-trained: say "Hey Jarvis", then speak French.
+`./scripts/install-services.sh` also starts it at login. The wake word model is English-trained: say "Hey Jarvis", then speak French.
 
 ## GitHub activity and power commands
 
@@ -184,7 +196,7 @@ Jarvis drives the Hue bridge over your LAN (no cloud). Pair once: press the brid
 
 HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeKit entitlement). What only HomeKit knows, such as the Aqara camera or home scenes, is reached through Shortcuts: build a shortcut with "Contrôler la maison", then say "lance le raccourci <nom>". Add its name to `"shortcuts"` in `~/.jarvis-home.json` to get a button on the dashboard.
 
-Pairing, once: run `.venv/bin/python pair_home.py tv` a first time to create `~/.jarvis-home.json` with placeholder addresses, put your device addresses in it, then `.venv/bin/python pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
+Pairing, once: run `.venv/bin/python src/pair_home.py tv` a first time to create `~/.jarvis-home.json` with placeholder addresses, put your device addresses in it, then `.venv/bin/python src/pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python src/pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
 
 ## Prospecting (optional)
 

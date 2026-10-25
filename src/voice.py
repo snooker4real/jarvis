@@ -7,7 +7,7 @@ import soundfile as sf
 from faster_whisper import WhisperModel
 from kokoro_onnx import Kokoro
 
-MODELS = Path(__file__).parent / "models"
+MODELS = Path(__file__).parent.parent / "models"
 
 _stt = WhisperModel(os.environ.get("JARVIS_WHISPER", "small"), device="cpu", compute_type="int8")
 _tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))

@@ -25,7 +25,7 @@ import restaus
 import router
 import sysinfo
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).parent.parent  # src/ sits one level under the project root
 VAULT = Path(os.environ.get("JARVIS_VAULT", Path.home() / "Documents" / "Jarvis Vault"))
 ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))

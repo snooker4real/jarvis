@@ -8,8 +8,9 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-AGENDA_BIN = Path(__file__).parent / "bin" / "agenda"
-AGENDA_APP = Path(__file__).parent / "bin" / "JarvisAgenda.app"  # built from agenda.swift by setup.sh
+ROOT = Path(__file__).parent.parent
+AGENDA_BIN = ROOT / "bin" / "agenda"
+AGENDA_APP = ROOT / "bin" / "JarvisAgenda.app"  # built from native/agenda.swift by scripts/setup.sh
 FS, RS = "\x1f", "\x1e"  # field / record separators: subjects can contain tabs and newlines
 
 MAIL = f"""
