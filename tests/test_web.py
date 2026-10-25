@@ -85,4 +85,27 @@ assert c["T"] == "abc" and c["calls"] == []  # not remembered: the address keeps
 assert 'id="net"' in html and "devices(); setInterval(devices, 120000);" in html
 assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html and html.count("/api/network") == 2
 assert 'button.onclick = () => devices(true)' in html
+
+# the graphs are filled from the history database before the first live sample: run the real addLive() with stubs
+src = re.search(r"let histMinute = null, live = null;\nfunction addLive\(\) \{.*?\n\}\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", f"""
+const assert = require("assert");
+const hist = {{ cpu: [1, 2, 3], net: [10, 20, 30] }};
+{src}
+const T = 60000 * 1000;
+Date.now = () => T;
+live = {{ cpu: 50, net: 500 }}; addLive();                       // first live value of a new minute: a new point
+assert.deepStrictEqual(hist.cpu, [1, 2, 3, 50]);
+Date.now = () => T + 2000; live = {{ cpu: 60, net: 600 }}; addLive();  // 2 s later, same minute: the last point follows
+assert.deepStrictEqual(hist.cpu, [1, 2, 3, 60]); assert.deepStrictEqual(hist.net, [10, 20, 30, 600]);
+Date.now = () => T + 61000; addLive();                           // next minute: one more point
+assert.strictEqual(hist.cpu.length, 5);
+for (let i = 0; i < 100; i++) {{ Date.now = () => T + 120000 + i * 60000; addLive(); }}
+assert.strictEqual(hist.cpu.length, 60);                         // an hour at most
+hist.cpu.length = 0; hist.net.length = 0; histMinute = null; live = {{ cpu: 5, net: 5 }}; addLive();
+assert.deepStrictEqual(hist.cpu, [5]);                           // no database: the graph starts from live values, as before
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+assert 'get("/api/history/vitals/60")' in html  # asked as soon as the script runs, not after the first status
+assert "get(\"/api/links\")" in html and "get(\"/api/logs/\" + id)" in html and 'id="links"' in html
 print("web ok")

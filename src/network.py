@@ -122,9 +122,9 @@ def scan(force=False):
         except Exception as e:  # no route, a tool missing: the dashboard shows the reason, the last good list stays
             return _cache["data"] or {"scanned": int(now()), "subnet": "", "devices": [], "tailnet": [], "error": str(e)[:120]}
         _cache.update(t=now(), data=data)
-        if on_scan:
-            on_scan(data)
-        return data
+    if on_scan:  # outside the lock: a slow database must not hold up the next question
+        on_scan(data)
+    return data
 
 
 def scan_loop():

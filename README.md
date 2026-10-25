@@ -88,6 +88,7 @@ docs/             README screenshots
 | `src/icloud.py`, `native/agenda.swift` | iCloud Mail and Calendar collectors |
 | `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
 | `src/network.py` | Devices on the local network (ping sweep, reverse DNS) |
+| `src/links.py` | Useful links, Azure service logs and Jarvis's own logs for the dashboard |
 | `src/journal.py` | A month of history in Postgres (TimescaleDB when installed) |
 | `src/sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
@@ -223,6 +224,17 @@ brew trust timescale/tap && brew install timescale/tap/timescaledb   # optional:
 ```
 
 The history holds private text (reports, requests): keep the database private to your user. If Postgres is down Jarvis keeps working and retries every 30 seconds. `JARVIS_PG` overrides the connection string.
+
+## Links and logs
+
+The **Liens et journaux** panel lists your own links and shows the end of a log in the report viewer. Links live in `~/.jarvis-links.json` (`JARVIS_LINKS` overrides; it stays out of git). An entry with `azure` also gets a *logs* button that runs `az containerapp logs show` (the Azure CLI must be logged in):
+
+```json
+{"links": [{"name": "TV Tracker", "url": "https://tvtracker.example.azurecontainerapps.io", "azure": {"app": "tvtracker", "group": "tvtracker-rg"}},
+           {"name": "Jarvis (GitHub)", "url": "https://github.com/me/jarvis"}]}
+```
+
+Jarvis's own logs are always listed: `~/Library/Logs/jarvis.log` (server) and `~/Library/Logs/jarvis-ears.log` (microphone), also readable with `tail -f`. The phone token and anything that looks like it is hidden in every log shown. The Mac graphs (CPU, network) show the last hour from the history database, so they are full when the page opens.
 
 ## Prospecting (optional)
 

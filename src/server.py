@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 import github
 import journal
+import links
 import home
 import hue
 import icloud
@@ -455,6 +456,11 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.fullmatch(r"/api/jobs/(\w+)", path):  # the report of one job: the list leaves the text out, it is polled every 3 s
             job = jobs.get(m[1])
             return self.send_json({"output": job["output"]} if job else {"error": "no such job"}, 200 if job else 404)
+        if path == "/api/links":
+            return self.send_json(links.listing())
+        if m := re.fullmatch(r"/api/logs/([\w-]+)(?:/(\d+))?", path):  # the end of a Jarvis log or of a linked Azure service
+            text = links.logs(m[1], m[2] or 200)
+            return self.send_json({"text": text} if text is not None else {"error": "no such log"}, 200 if text is not None else 404)
         if m := re.fullmatch(r"/api/history(?:/(\w+)(?:/(\d+))?)?", path):  # a month of jobs, messages, actions, scans and vitals
             if not m[1]:
                 return self.send_json(journal.summary())

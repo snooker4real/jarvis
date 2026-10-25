@@ -88,8 +88,11 @@ RESCAN = re.compile(r"\b(?:scanne|rescanne|actualise)\b.*\br[ée]seau\b|\br[ée]
 IP_OF = re.compile(r"\bip\s+(?:de|du|des|d')\s*(?:la\s+|le\s+|l'|ma\s+|mon\s+)?(.+?)[?.!\s]*$", re.I)
 
 
+WRITING = re.compile(r"\W*(?:écris|ecris|rédige|redige|prépare|prepare|génère|genere|crée|cree|fais|résume|resume)\b", re.I)
+
+
 def network_cmd(text):
-    if len(text.split()) > 8:  # a long request that only mentions devices ("écris un résumé sur les appareils connectés de mon client") is real work
+    if WRITING.match(text):  # "écris un résumé sur les appareils connectés de mon client" is real work, however it mentions devices
         return None
     if RESCAN.search(text):
         return ("scan",)

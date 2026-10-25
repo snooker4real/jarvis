@@ -55,6 +55,14 @@ network._cache.update(t=0.0, data=None)
 r = network.scan()
 assert r["devices"] == [] and "no route" in r["error"] and network._cache["data"] is None  # reported, and the next call tries again
 
+# the history hook runs after a real scan and outside the lock: a slow database must not block the next question
+hooked = []
+network.on_scan = lambda data: hooked.append(network._lock.locked())
+network._scan = lambda: {"scanned": 0, "subnet": "", "devices": [], "tailnet": []}
+network._cache.update(t=0.0, data=None); network.scan(); network.scan()
+assert hooked == [False]  # called once (the second answer was cached), lock free
+network.on_scan = None
+
 # tailnet: peers with their first IPv4, online first; no CLI, no list
 TS = {"Self": {"HostName": "mac", "TailscaleIPs": ["100.90.1.1", "fd7a::1"], "OS": "macOS", "Online": True},
       "Peer": {"a": {"HostName": "phone", "TailscaleIPs": ["100.84.1.2"], "OS": "iOS", "Online": True}, "b": {"HostName": "old-vps", "TailscaleIPs": ["100.104.1.3"], "OS": "linux", "Online": False}, "c": {"HostName": "no-ip", "TailscaleIPs": []}}}

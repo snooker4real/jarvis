@@ -92,7 +92,7 @@
   .dev { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
   .dev b { font-weight:500; } .dev small { display:block; font-size:12px; color:var(--dim); } .dev code { flex:none; font:400 13px var(--mono); }
   .dev.known b::before { content:""; display:inline-block; width:7px; height:7px; margin-right:8px; border-radius:50%; background:var(--ui); box-shadow:0 0 8px var(--ui); }
-  .dev.off { color:var(--dim); }
+  .dev.off { color:var(--dim); } .dev a { color:var(--ui); } .dev button { flex:none; }
   #net .empty { margin-top:8px; font-size:12px; } #net .chip { margin-top:10px; }
   .spark { width:100%; height:40px; display:block; margin:0 0 6px; }
   .tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:14px; }
@@ -228,6 +228,7 @@
         </div>
       </section>
       <section class="panel"><h2 id="net-title">Appareils</h2><div id="net"></div></section>
+      <section class="panel"><h2>Liens et journaux</h2><div id="links"></div></section>
     </div>
 
     <div class="col center flex flex-col gap-3 max-lg:order-first">
@@ -561,7 +562,45 @@ async function devices(scan) {
 }
 devices(); setInterval(devices, 120000);
 
+// Your useful links (links.py, ~/.jarvis-links.json) and the end of a log, read in the report viewer.
+async function showLog(id, title) {
+  view(title, "Chargement…");
+  const r = await get("/api/logs/" + id);
+  view(title, "````\n" + (r.text || r.error || "").replace(/````/g, "''' ") + "\n````");
+}
+async function links() {
+  let s; try { s = await get("/api/links"); } catch (e) { s = null; }
+  const box = $("links");
+  if (!s || s.error) return box.replaceChildren(el("div", "empty", "Liens indisponibles."));
+  const row = (name, url, logId) => {
+    const d = el("div", "dev"), left = el("div");
+    if (url) { const a = el("a", null, name); a.href = url; a.target = "_blank"; a.rel = "noopener"; left.append(a); } else left.append(el("b", null, name));
+    d.append(left);
+    if (logId) { const b = el("button", null, "logs"); b.onclick = () => showLog(logId, name); d.append(b); }
+    return d;
+  };
+  box.replaceChildren(...s.links.map((l) => row(l.name, l.url, l.logs && l.id)), el("div", "ph", "Journaux de Jarvis"), ...s.logs.map((l) => row(l.name, null, l.id)));
+}
+links();
+
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
+// The sparklines show the last hour, one point a minute from the history database, so they are full as soon as the page opens;
+// the last point follows the live value, and a new one starts each minute.
+let histMinute = null, live = null;
+function addLive() {
+  if (!live) return;
+  const m = Math.floor(Date.now() / 60000), fresh = m !== histMinute || !hist.cpu.length;
+  histMinute = m;
+  for (const k in hist) { if (fresh) hist[k].push(live[k]); else hist[k][hist[k].length - 1] = live[k]; if (hist[k].length > 60) hist[k].shift(); }
+}
+const drawSparks = () => { spark("sp-cpu", hist.cpu, 100); spark("sp-net", hist.net, Math.max(1e5, ...hist.net)); };
+get("/api/history/vitals/60").then((rows) => {
+  rows.reverse();
+  hist.cpu = rows.map((r) => r.cpu ?? 0); hist.net = rows.map((r) => r.net_down ?? 0);
+  const now = Math.floor(Date.now() / 60000);
+  histMinute = rows.length && Math.floor(rows[rows.length - 1].t / 60) === now ? now : null; // this minute's point exists already: the live value replaces it
+  addLive(); drawSparks();
+}).catch(() => {}); // no database: the graphs fill with live values, as before
 const rate = (n) => (n == null ? "–" : n < 1024 ? `${n} o/s` : n < 1048576 ? `${(n / 1024).toFixed(0)} Ko/s` : `${(n / 1048576).toFixed(1)} Mo/s`);
 function gauge(k, v) {
   const fg = $("g-" + k);
@@ -590,9 +629,8 @@ async function status() {
     $("load").textContent = v.load ?? "–";
     $("uptime").textContent = v.uptime == null ? "–" : `${Math.floor(v.uptime / 86400)} j ${Math.floor((v.uptime % 86400) / 3600)} h`;
     $("vitals").textContent = v.cpu == null ? "" : `CPU ${Math.round(v.cpu)}% · RAM ${Math.round(v.ram)}% · DISQUE ${Math.round(v.disk)}%`;
-    hist.cpu.push(v.cpu ?? 0); hist.net.push(v.net_down ?? 0);
-    for (const k in hist) if (hist[k].length > 60) hist[k].shift();
-    spark("sp-cpu", hist.cpu, 100); spark("sp-net", hist.net, Math.max(1e5, ...hist.net));
+    live = { cpu: v.cpu ?? 0, net: v.net_down ?? 0 };
+    addLive(); drawSparks();
     online.textContent = "en ligne"; online.className = "on";
   } catch (e) { online.textContent = "hors ligne"; online.className = "off"; }
 }
