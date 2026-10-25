@@ -20,6 +20,7 @@ import github
 import home
 import hue
 import icloud
+import network
 import quick
 import restaus
 import router
@@ -286,6 +287,18 @@ def handle_text(text, strict=False):
     return res
 
 
+def network_say(nc):
+    try:
+        res = network.scan(force=nc[0] == "scan")
+        if res.get("error"):
+            raise OSError(res["error"])
+        if nc[0] == "ip":
+            return network.spoken_ip(res, nc[1])
+        return ("Scan terminé. " if nc[0] == "scan" else "") + network.spoken(res)
+    except Exception:  # no route, a tool missing
+        return "Je n'arrive pas à lire le réseau, monsieur."
+
+
 def prospect_say(pc):
     try:
         if pc[0] == "tour":
@@ -307,6 +320,8 @@ def route(text, strict=False):
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
+    if nc := router.network_cmd(text):
+        return {"tier": 1, "say": network_say(nc)}
     if mc := router.media_cmd(text):  # before the lights: "lance le raccourci Mode lecture" is a shortcut, not a lamp scene
         try:
             return {"tier": 1, "say": home.do(*mc)}
@@ -422,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
             if m and (f := ROOT / "web" / folder / m[1]).is_file():
                 return self.send_bytes(f.read_bytes(), ctype, age)
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+                  "/api/lights": hue.status, "/api/network": network.scan, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
         if self.path in routes:
             return self.send_json(routes[self.path]())
         self.send_json({"error": "not found"}, 404)
@@ -466,6 +481,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/network":  # the "Scanner" button
+                return self.send_json(network.scan(force=True))
             if self.path == "/api/home":
                 dev, action, arg = data.get("device"), data.get("action"), data.get("arg")
                 if dev not in ("tv", "atv", "homepod", "shortcut") or (dev == "shortcut" and arg not in home.cfg().get("shortcuts", [])):
@@ -510,6 +527,7 @@ if __name__ == "__main__":
             pass
     threading.Thread(target=fetch_vault, daemon=True).start()
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
+    threading.Thread(target=network.scan_loop, daemon=True).start()  # a scan now, then one every 45 minutes
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
     threading.Thread(target=lambda: home.refresh_apps() if not home.app_names() else None, daemon=True).start()  # the Apple TV's app names, once
     threading.Thread(target=voice, daemon=True).start()  # same for Whisper and Kokoro

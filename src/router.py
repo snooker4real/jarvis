@@ -82,6 +82,20 @@ def prospect_cmd(text):
     return ("todo",) if TODO.search(text) else None
 
 
+# Devices on the local network (network.py): ("list",) | ("scan",) | ("ip", name) | None. Asked before the TV rules: "l'IP de la télé" is about the network.
+NETWORK = re.compile(r"\b(appareils?|p[ée]riph[ée]riques?)\b.*\b(r[ée]seau|wi-?fi|connect[ée]s?)\b|\bqui est (?:connect[ée]|sur le (?:r[ée]seau|wi-?fi))\b", re.I)
+RESCAN = re.compile(r"\b(?:scanne|rescanne|actualise)\b.*\br[ée]seau\b|\br[ée]seau\b.*\b(?:scanne|rescanne)\b", re.I)
+IP_OF = re.compile(r"\bip\s+(?:de|du|des|d')\s*(?:la\s+|le\s+|l'|ma\s+|mon\s+)?(.+?)[?.!\s]*$", re.I)
+
+
+def network_cmd(text):
+    if RESCAN.search(text):
+        return ("scan",)
+    if m := IP_OF.search(text):
+        return ("ip", m.group(1).strip())
+    return ("list",) if NETWORK.search(text) else None
+
+
 # Hue lights (hue.py): ("off",) | ("on",) | ("scene", key) | ("level", pct | "+" | "-") | None
 LIGHT = re.compile(r"\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bampoules?\b|\bsalon\b|\bcuisine\b|\bchambre\b|\btoilettes?\b", re.I)
 SCENE_WORDS = [  # keys match hue.SCENES
