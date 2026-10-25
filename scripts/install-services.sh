@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Starts Jarvis at login: writes the three LaunchAgents (server and ears restart by themselves, "open" shows the dashboard) from launchd/*.plist.example.
+# Starts Jarvis at login: writes the four LaunchAgents (server and ears restart by themselves, "open" shows the dashboard, "backup" copies the history database at 03:15) from launchd/*.plist.example.
 # Run it from your own terminal: your PATH is copied into the services so they find `claude`, `node` and `gh`.
 # Optional: JARVIS_HOST=<tailscale name> JARVIS_APP_DIRS=/Volumes/Data/Applications JARVIS_MIC=<index>. LAUNCH_DIR overrides ~/Library/LaunchAgents. --no-load only writes the files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LAUNCH_DIR="${LAUNCH_DIR:-$HOME/Library/LaunchAgents}"
 mkdir -p "$LAUNCH_DIR" "$HOME/Library/Logs"
-for name in server ears open; do
+for name in server ears open backup; do
   python3 - "$name" "$LAUNCH_DIR/com.jarvis.$name.plist" <<'PY'
 import os, sys
 from xml.sax.saxutils import escape  # a PATH or a folder may hold an "&"
@@ -22,7 +22,7 @@ PY
   echo "écrit : $LAUNCH_DIR/com.jarvis.$name.plist"
 done
 [ "${1:-}" = "--no-load" ] && exit 0
-for name in server ears open; do
+for name in server ears open backup; do
   launchctl bootout "gui/$(id -u)" "$LAUNCH_DIR/com.jarvis.$name.plist" 2>/dev/null || true  # already loaded: replace it
   for try in 1 2 3 4 5; do  # right after bootout the old process may still be stopping: "Input/output error", the next try works
     launchctl bootstrap "gui/$(id -u)" "$LAUNCH_DIR/com.jarvis.$name.plist" 2>/dev/null && break

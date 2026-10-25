@@ -106,6 +106,17 @@ hist.cpu.length = 0; hist.net.length = 0; histMinute = null; live = {{ cpu: 5, n
 assert.deepStrictEqual(hist.cpu, [5]);                           // no database: the graph starts from live values, as before
 """], capture_output=True, text=True)
 assert r.returncode == 0, r.stderr
+# the graphs have axes (minutes ago on x, a written scale on y), one scale each, and a readout under the pointer; the network top is a round number
+src = re.search(r"const NET_STEPS = .*?\nconst niceMax = [^\n]*\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", src + """
+const assert = require("assert");
+assert.strictEqual(niceMax(0), 102400); assert.strictEqual(niceMax(90000), 102400);   // quiet: 100 Ko/s at the top
+assert.strictEqual(niceMax(100000), 204800);                                           // 10 % headroom: a peak never sits on the frame
+assert.strictEqual(niceMax(3e6), 5 * 1048576); assert.strictEqual(niceMax(2e12), 2e12); // beyond the table: the value itself
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+assert all(t in html for t in ('"−60 min"', '"−30"', '"maintenant"', "c.onpointermove", "c.onpointerleave", 'series: [["cpu", "CPU", 0], ["ram", "RAM", 1]]', 'series: [["down", "Réception", 0], ["up", "Envoi", 1]]'))
+assert "dual" not in html and html.count("g.setLineDash(dash ? [5, 3] : [])") == 1  # a second series is told apart by its dash too, not by colour alone
 assert 'get("/api/history/vitals/60")' in html  # asked as soon as the script runs, not after the first status
 assert "get(\"/api/links\")" in html and "get(\"/api/logs/\" + id)" in html and 'id="links"' in html
 

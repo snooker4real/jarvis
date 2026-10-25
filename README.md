@@ -223,7 +223,7 @@ echo '127.0.0.1:5432:jarvis:jarvis:<the same password>' >> ~/.pgpass && chmod 60
 brew trust timescale/tap && brew install timescale/tap/timescaledb   # optional: hypertables and the native retention policy
 ```
 
-The history holds private text (reports, requests): keep the database private to your user. If Postgres is down Jarvis keeps working and retries every 30 seconds. `JARVIS_PG` overrides the connection string.
+The history holds private text (reports, requests): keep the database private to your user. `scripts/backup-db.sh` (run at 03:15 by the `com.jarvis.backup` service that `install-services.sh` writes) dumps it to `~/Backups/jarvis/jarvis-<date>.dump`, owner-only, and keeps 7 days. Restore into an empty database with `createdb jarvis_back && psql -d jarvis_back -c "CREATE EXTENSION timescaledb" -c "SELECT timescaledb_pre_restore()" && pg_restore -d jarvis_back <dump>; psql -d jarvis_back -c "SELECT timescaledb_post_restore()"` (the two calls are only for the TimescaleDB case). If Postgres is down Jarvis keeps working and retries every 30 seconds. `JARVIS_PG` overrides the connection string.
 
 ## Links and logs
 

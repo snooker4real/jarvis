@@ -97,7 +97,10 @@
   .dev.known b::before { content:""; display:inline-block; width:7px; height:7px; margin-right:8px; border-radius:50%; background:var(--ui); box-shadow:0 0 8px var(--ui); }
   .dev.off { color:var(--dim); } .dev a { color:var(--ui); } .dev button { flex:none; }
   #net .empty { margin-top:8px; font-size:12px; } #net .chip { margin-top:10px; }
-  .spark { width:100%; height:40px; display:block; margin:0 0 6px; }
+  .spark { width:100%; height:128px; display:block; margin:0 0 6px; cursor:crosshair; touch-action:pan-y; }
+  .legend { display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; margin:0 0 4px; font:500 12px var(--sans); color:var(--dim); min-height:20px; }
+  .legend .key { display:inline-flex; align-items:center; gap:6px; } .legend b { font:400 12px var(--mono); color:var(--text); }
+  .legend i { width:16px; border-top:2px solid; } .legend i.dash { border-top-style:dashed; } .legend .when { margin-left:auto; font-size:11px; }
   .tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:14px; }
   .tile { text-align:center; padding:8px 2px; background:var(--wash); border-radius:4px; } .tile b { display:block; font:700 18px/1.1 var(--mono); color:#fff; }
   .tile span { font:500 12px var(--sans); color:var(--dim); }
@@ -216,8 +219,8 @@
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-ram" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-ram">–</text></svg><span>RAM</span></div>
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-disk" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-disk">–</text></svg><span>Disque</span></div>
         </div>
-        <h2><i class="e" aria-hidden="true">🧠</i>Charge CPU</h2><canvas class="spark" id="sp-cpu" aria-hidden="true"></canvas>
-        <h2><i class="e" aria-hidden="true">📡</i>Réseau</h2><canvas class="spark" id="sp-net" aria-hidden="true"></canvas>
+        <h2><i class="e" aria-hidden="true">🧠</i>CPU et mémoire</h2><div class="legend" id="lg-load"></div><canvas class="spark" id="ch-load" role="img" aria-label="CPU et mémoire sur la dernière heure"></canvas>
+        <h2><i class="e" aria-hidden="true">📡</i>Réseau</h2><div class="legend" id="lg-net"></div><canvas class="spark" id="ch-net" role="img" aria-label="Réseau sur la dernière heure"></canvas>
         <div class="kv"><span>↓ réception</span><b id="net-down">–</b></div>
         <div class="kv"><span>↑ envoi</span><b id="net-up">–</b></div>
         <div class="kv"><span>charge</span><b id="load">–</b></div>
@@ -601,9 +604,10 @@ async function links() {
 }
 links();
 
-const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
-// The sparklines show the last hour, one point a minute from the history database, so they are full as soon as the page opens;
-// the last point follows the live value, and a new one starts each minute.
+const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], ram: [], down: [], up: [] };
+// The graphs show the last hour, one point a minute from the history database, so they are full as soon as the page opens;
+// the last point follows the live value, and a new one starts each minute. x = minutes ago, y = one scale per graph (never two on one),
+// and the legend row doubles as the readout: it shows the values under the pointer.
 let histMinute = null, live = null;
 function addLive() {
   if (!live) return;
@@ -611,10 +615,10 @@ function addLive() {
   histMinute = m;
   for (const k in hist) { if (fresh) hist[k].push(live[k]); else hist[k][hist[k].length - 1] = live[k]; if (hist[k].length > 60) hist[k].shift(); }
 }
-const drawSparks = () => { spark("sp-cpu", hist.cpu, 100); spark("sp-net", hist.net, Math.max(1e5, ...hist.net)); };
+const drawSparks = () => { chart("load"); chart("net"); };
 get("/api/history/vitals/60").then((rows) => {
   rows.reverse();
-  hist.cpu = rows.map((r) => r.cpu ?? 0); hist.net = rows.map((r) => r.net_down ?? 0);
+  hist.cpu = rows.map((r) => r.cpu ?? 0); hist.ram = rows.map((r) => r.ram ?? 0); hist.down = rows.map((r) => r.net_down ?? 0); hist.up = rows.map((r) => r.net_up ?? 0);
   const now = Math.floor(Date.now() / 60000);
   histMinute = rows.length && Math.floor(rows[rows.length - 1].t / 60) === now ? now : null; // this minute's point exists already: the live value replaces it
   addLive(); drawSparks();
@@ -626,13 +630,52 @@ function gauge(k, v) {
   fg.classList.toggle("warn", v > 70); fg.classList.toggle("crit", v > 90);
   $("t-" + k).textContent = v == null ? "–" : Math.round(v) + "%";
 }
-function spark(id, data, max) {
-  const c = $(id), w = (c.width = c.clientWidth * (devicePixelRatio || 1)), h = (c.height = c.clientHeight * (devicePixelRatio || 1)), g = c.getContext("2d");
-  const ui = `rgb(${THEMES[themeName].ui})`;
-  g.clearRect(0, 0, w, h); g.strokeStyle = ui; g.lineWidth = 1.5 * (devicePixelRatio || 1); g.beginPath();
-  data.forEach((v, i) => { const x = (i / 59) * w, y = h - (Math.min(v, max) / max) * (h - 3) - 1; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.stroke();
-  g.lineTo(data.length ? ((data.length - 1) / 59) * w : 0, h); g.lineTo(0, h); g.fillStyle = `rgba(${THEMES[themeName].ui},.15)`; g.fill();
+const NET_STEPS = [102400, 204800, 512000, ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((m) => m * 1048576)];  // bytes/s: round tops (100 Ko/s ... 1 Go/s)
+const niceMax = (v) => NET_STEPS.find((m) => m >= v * 1.1) ?? v;
+const CHARTS = {
+  load: { id: "ch-load", lg: "lg-load", series: [["cpu", "CPU", 0], ["ram", "RAM", 1]], max: () => 100, tick: (v) => Math.round(v) + " %", fmt: (v) => Math.round(v) + " %" },
+  net: { id: "ch-net", lg: "lg-net", series: [["down", "Réception", 0], ["up", "Envoi", 1]], max: () => niceMax(Math.max(0, ...hist.down, ...hist.up)), tick: (v) => (v ? rate(Math.round(v)) : "0"), fmt: rate },
+};
+const hover = {};
+function chart(key) {
+  const C = CHARTS[key], c = $(C.id), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W) return;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext("2d"), L = 52, R = 8, T = 6, B = 18, pw = W - L - R, ph = H - T - B, max = C.max(), len = hist[C.series[0][0]].length;
+  const ui = String(THEMES[themeName].ui), colors = [`rgb(${ui})`, getComputedStyle(document.documentElement).getPropertyValue("--gold").trim() || "#ffb347"];
+  const xAt = (i) => L + pw * (1 - (len - 1 - i) / 59), yAt = (v) => T + ph * (1 - Math.min(v, max) / max);
+  g.scale(dpr, dpr); g.font = "10px 'JetBrains Mono', monospace"; g.textBaseline = "middle";
+  for (const f of [0, 0.5, 1]) {  // recessive grid, the scale written at each line
+    const y = T + ph * (1 - f);
+    g.strokeStyle = f ? `rgba(${ui},.14)` : `rgba(${ui},.4)`; g.lineWidth = 1; g.beginPath(); g.moveTo(L, y + .5); g.lineTo(W - R, y + .5); g.stroke();
+    g.fillStyle = "rgba(214,242,255,.6)"; g.textAlign = "right"; g.fillText(C.tick(max * f), L - 6, Math.min(Math.max(y, T + 5), T + ph - 1));
+  }
+  g.textBaseline = "top";
+  for (const [f, label, align] of [[0, "−60 min", "left"], [0.5, "−30", "center"], [1, "maintenant", "right"]]) { g.textAlign = align; g.fillText(label, L + pw * f, H - B + 5); }
+  C.series.forEach(([k, , dash], si) => {
+    const data = hist[k]; if (!data.length) return;
+    g.strokeStyle = colors[si]; g.lineWidth = 1.75; g.lineJoin = "round"; g.setLineDash(dash ? [5, 3] : []); g.beginPath();
+    data.forEach((v, i) => (i ? g.lineTo(xAt(i), yAt(v)) : g.moveTo(xAt(i), yAt(v)))); g.stroke(); g.setLineDash([]);
+    if (!si) { g.lineTo(xAt(data.length - 1), T + ph); g.lineTo(xAt(0), T + ph); g.fillStyle = `rgba(${ui},.12)`; g.fill(); }
+  });
+  const at = hover[key] != null && hover[key] < len ? hover[key] : null;
+  if (at != null) {  // the crosshair snaps to a minute
+    g.strokeStyle = "rgba(214,242,255,.45)"; g.lineWidth = 1; g.beginPath(); g.moveTo(xAt(at) + .5, T); g.lineTo(xAt(at) + .5, T + ph); g.stroke();
+    C.series.forEach(([k], si) => { g.fillStyle = colors[si]; g.strokeStyle = "#030b14"; g.lineWidth = 2; g.beginPath(); g.arc(xAt(at), yAt(hist[k][at]), 3.5, 0, 7); g.stroke(); g.fill(); });
+  }
+  const lg = $(C.lg);
+  if (!lg.children.length) {
+    for (const [, name, dash] of C.series) { const key = el("span", "key"), line = el("i", dash ? "dash" : ""); key.append(line, name + " ", el("b")); lg.append(key); }
+    lg.append(el("span", "when"));
+  }
+  C.series.forEach(([k], si) => { const key = lg.children[si]; key.firstChild.style.borderTopColor = colors[si]; key.lastChild.textContent = len ? C.fmt(hist[k][at ?? len - 1]) : "–"; });
+  lg.lastChild.textContent = at == null ? "dernière heure" : len - 1 - at ? `il y a ${len - 1 - at} min` : "maintenant";
+  c.setAttribute("aria-label", `${C.series.map(([k, n]) => `${n} ${len ? C.fmt(hist[k][len - 1]) : "–"}`).join(", ")}, dernière heure`);
+}
+for (const key in CHARTS) {
+  const c = $(CHARTS[key].id);
+  c.onpointermove = (e) => { const x = e.clientX - c.getBoundingClientRect().left, len = hist[CHARTS[key].series[0][0]].length; hover[key] = Math.max(0, Math.min(len - 1, len - 1 - Math.round((1 - (x - 52) / (c.clientWidth - 60)) * 59))); chart(key); };
+  c.onpointerleave = () => { hover[key] = null; chart(key); };
 }
 async function status() {
   const online = $("online");
@@ -647,7 +690,7 @@ async function status() {
     $("load").textContent = v.load ?? "–";
     $("uptime").textContent = v.uptime == null ? "–" : `${Math.floor(v.uptime / 86400)} j ${Math.floor((v.uptime % 86400) / 3600)} h`;
     $("vitals").textContent = v.cpu == null ? "" : `CPU ${Math.round(v.cpu)}% · RAM ${Math.round(v.ram)}% · DISQUE ${Math.round(v.disk)}%`;
-    live = { cpu: v.cpu ?? 0, net: v.net_down ?? 0 };
+    live = { cpu: v.cpu ?? 0, ram: v.ram ?? 0, down: v.net_down ?? 0, up: v.net_up ?? 0 };
     addLive(); drawSparks();
     online.textContent = "en ligne"; online.className = "on";
   } catch (e) { online.textContent = "hors ligne"; online.className = "off"; }
