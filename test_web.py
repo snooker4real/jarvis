@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -57,4 +58,26 @@ assert r.returncode == 0, r.stderr
 
 # the Maison message is given to home() so the panel rebuild cannot wipe it
 assert 'home(r.say || r.error || "")' in html and "box.lastChild.textContent = say" in html
+
+# the token from the phone URL is remembered, then removed from the address bar; if it cannot be remembered it stays there
+src = re.search(r'let T = "1";.*?\n\} catch.*?\n', html, re.S).group(0)
+def run_token(search, stored, storage_ok=True):
+    js = f"""
+const assert = require("assert");
+const calls = [], store = {json.dumps(stored)};
+const location = {{ search: {json.dumps(search)}, pathname: "/" }};
+const localStorage = {{ getItem: (k) => store[k] ?? null, setItem: (k, v) => {{ if (!{json.dumps(storage_ok)}) throw new Error("blocked"); store[k] = v; }} }};
+const history = {{ replaceState: (...a) => calls.push(a) }};
+{src}
+console.log(JSON.stringify({{ T, calls, store }}));
+"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+a = run_token("?token=abc", {})
+assert a["T"] == "abc" and a["store"]["jarvis-token"] == "abc" and a["calls"] == [[None, "", "/"]]  # remembered, then cleaned
+b = run_token("", {"jarvis-token": "old"})
+assert b["T"] == "old" and b["calls"] == []  # nothing in the address: nothing to clean
+c = run_token("?token=abc", {}, storage_ok=False)
+assert c["T"] == "abc" and c["calls"] == []  # not remembered: the address keeps it, or the next reload would lose it
 print("web ok")
