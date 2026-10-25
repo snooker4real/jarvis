@@ -6,12 +6,13 @@
 <meta name="theme-color" content="#030b14">
 <title>J.A.R.V.I.S</title>
 <style>
-  :root { --ui-rgb: 56,214,255; --ui: rgb(var(--ui-rgb)); --bg:#030b14; --panel: rgba(5,20,36,.72); --line: rgba(var(--ui-rgb), .28);
-          --text:#d6f2ff; --dim:#7fa6bd; --gold:#ffb347; --ok:#4ade80; --err:#ff6b6b; }
+  :root { --ui-rgb: 56,214,255; --bg-rgb: 3,11,20; --glow-rgb: 10,35,56; --ui: rgb(var(--ui-rgb)); --bg: rgb(var(--bg-rgb)); --panel: rgb(var(--bg-rgb) / .72);
+          --veil: rgb(var(--bg-rgb) / .95); --line: rgba(var(--ui-rgb), .28);
+          --text:#d6f2ff; --dim: color-mix(in srgb, var(--text) 55%, var(--bg)); --gold:#ffb347; --ok:#4ade80; --err:#ff6b6b; }
   * { box-sizing:border-box; }
   html, body { margin:0; min-height:100%; overflow-x:hidden; }
   img, svg, canvas { max-width:100%; }
-  body { background: radial-gradient(ellipse at 50% 40%, #0a2338 0%, var(--bg) 62%); color:var(--text);
+  body { background: radial-gradient(ellipse at 50% 40%, rgb(var(--glow-rgb)) 0%, var(--bg) 62%); color:var(--text);
          font:14px/1.5 "Avenir Next Condensed", "Rajdhani", ui-sans-serif, system-ui, sans-serif; }
   button, input { font:inherit; color:inherit; }
   :focus-visible { outline:2px solid var(--ui); outline-offset:2px; }
@@ -34,13 +35,14 @@
   #online.on { color:var(--ok); border-color:var(--ok); } #online.off { color:var(--err); border-color:var(--err); }
   .chip { cursor:pointer; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 10px; text-transform:uppercase; letter-spacing:.14em; }
   .chip:hover { border-color:var(--ui); }
+  select.chip { appearance:none; color:var(--ui); } select.chip option { background:var(--bg); color:var(--text); }
 
   main { display:grid; grid-template-columns: 270px minmax(0, 1fr) 310px; gap:12px; min-height:0; }
   .col { display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; }
   .item { overflow-wrap:anywhere; }
   .grow { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
   * { scrollbar-width:thin; scrollbar-color:rgba(var(--ui-rgb), .45) transparent; }
-  .stage { position:relative; flex:1; min-height:360px; padding:0; overflow:hidden; }
+  .stage { position:sticky; top:12px; flex:none; height:calc(100vh - 190px); min-height:360px; padding:0; overflow:hidden; } /* the orb stays on screen while the side columns scroll */
   #core { position:absolute; inset:0; }
   .hud { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; pointer-events:none; }
   .hud h1 { margin:0; font:700 clamp(26px, 4.6vw, 52px)/1 "Avenir Next Condensed", sans-serif; letter-spacing:.3em; padding-left:.3em;
@@ -96,7 +98,7 @@
   .pcard .acts button:hover { border-color:var(--ui); } .pcard.done .nm { text-decoration:line-through; color:var(--dim); }
   .ph { margin:8px 0 2px; color:var(--dim); text-transform:uppercase; letter-spacing:.14em; font-size:.8em; }
 
-  #viewerPanel { position:absolute; inset:14px 14px 56px; background:rgba(3,11,20,.94); z-index:3; overflow:auto; }
+  #viewerPanel { position:absolute; inset:14px 14px 56px; background:var(--veil); z-index:3; overflow:auto; }
   #viewerPanel.hidden { display:none; }
   .vhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
   .vhead button { background:none; border:1px solid var(--line); border-radius:3px; padding:2px 10px; cursor:pointer; }
@@ -127,12 +129,12 @@
 
   @media (max-width: 960px) {
     .app { padding-bottom:190px; }
-    main { grid-template-columns:1fr; } .center { order:-1; } .stage { min-height:340px; }
+    main { grid-template-columns:1fr; } .center { order:-1; } .stage { position:relative; height:auto; min-height:340px; }
     .grow { overflow:visible; }
     header { grid-template-columns:1fr; text-align:center; } .right { justify-content:center; }
     .dock { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; padding-bottom:6px; }
     .orb { flex:0 0 78px; }
-    footer { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:10px; background:rgba(3,11,20,.96); border-top:1px solid var(--line);
+    footer { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:10px; background:var(--veil); border-top:1px solid var(--line);
              grid-template-columns:1fr 1fr; } #mic { grid-column:1 / -1; order:-1; min-width:0; } #session { justify-self:stretch; }
   }
   @media (max-width: 600px) {
@@ -165,7 +167,7 @@
   <header>
     <div class="logo">J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></div>
     <div class="clock" aria-label="Date et heure"><span id="time">--:--:--</span><small id="date"></small></div>
-    <div class="right"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><button class="chip" id="theme" title="Changer de thème">thème</button></div>
+    <div class="right"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><select class="chip" id="theme" title="Thème" aria-label="Thème"></select></div>
   </header>
 
   <div class="days" id="days" aria-hidden="true"></div>
@@ -630,16 +632,30 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 
-// Themes: UI colour + hologram colour. "hud" = blue interface around a golden core, like the MCU's Jarvis.
-const THEMES = { hud: { ui: [56, 214, 255], core: [255, 176, 60] }, or: { ui: [255, 179, 71], core: [255, 176, 60] }, bleu: { ui: [56, 214, 255], core: [90, 205, 255] } };
+// Themes are data: UI colour, hologram colour, background, text, and which orb to draw (sphere of points, particle vortex, prism).
+// "hud" = blue interface around a golden core, like the MCU's Jarvis.
+const THEMES = {
+  hud: { ui: [56, 214, 255], core: [255, 176, 60], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff", orb: "sphere" },
+  or: { ui: [255, 179, 71], core: [255, 176, 60], bg: [14, 8, 2], glow: [48, 28, 6], text: "#ffeccc", orb: "sphere" },
+  bleu: { ui: [56, 214, 255], core: [90, 205, 255], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff", orb: "sphere" },
+  néon: { ui: [255, 60, 200], core: [255, 230, 60], bg: [10, 3, 16], glow: [44, 10, 52], text: "#ffe3f7", orb: "sphere" },
+  aurore: { ui: [45, 230, 190], core: [255, 160, 40], third: [90, 160, 255], bg: [2, 8, 12], glow: [6, 40, 44], text: "#d8fff4", orb: "vortex" },
+  matrice: { ui: [74, 222, 128], core: [140, 255, 160], third: [40, 200, 200], bg: [1, 10, 5], glow: [4, 40, 20], text: "#d4ffe0", orb: "vortex" },
+  prisme: { ui: [170, 120, 255], core: [255, 255, 255], bg: [6, 4, 14], glow: [30, 16, 60], text: "#ece4ff", orb: "prism" },
+};
 let themeName = "hud";
+const themeSel = $("theme");
+Object.keys(THEMES).forEach((k) => themeSel.append(new Option(k, k)));
 function applyTheme(n) {
   themeName = THEMES[n] ? n : "hud";
-  document.documentElement.style.setProperty("--ui-rgb", THEMES[themeName].ui.join(","));
-  $("theme").textContent = themeName;
+  const T = THEMES[themeName], root = document.documentElement.style;
+  root.setProperty("--ui-rgb", T.ui.join(",")); root.setProperty("--bg-rgb", T.bg.join(",")); root.setProperty("--glow-rgb", T.glow.join(","));
+  root.setProperty("--text", T.text);
+  document.querySelector('meta[name="theme-color"]').content = `rgb(${T.bg})`;
+  themeSel.value = themeName;
   try { localStorage.setItem("jarvis-theme", themeName); } catch (e) { /* private mode */ }
 }
-$("theme").onclick = () => { const k = Object.keys(THEMES); applyTheme(k[(k.indexOf(themeName) + 1) % k.length]); };
+themeSel.onchange = () => applyTheme(themeSel.value);
 try { applyTheme(localStorage.getItem("jarvis-theme")); } catch (e) { applyTheme("hud"); }
 
 // Holographic core: a sphere of points, loose data fragments and orbit rings. Its pace follows what Jarvis is doing.
@@ -680,8 +696,32 @@ const rot = (p, ay, ax) => {
 };
 
 let ang = 0, last = "";
+// Particle vortex (aurore, matrice): three wobbling rings of dots, each in its own colour.
+function drawVortex(T, m, S, x0, y0, t) {
+  const time = t / 1000;
+  [T.ui, T.core, T.third || T.ui].forEach((col, j) => {
+    const R = S * [1.65, 1.1, 0.55][j], amp = S * (0.06 + 0.16 * m.glow) * (1 + j * 0.3);
+    for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 240; i++) {
+      const a = (i / 240) * 6.2832 + ang * (j % 2 ? -3 : 3);
+      const r = R + layer * 3 + Math.sin(a * (3 + j * 2) + time * (1.5 + j) + layer) * amp + Math.sin(a * 7 - time * 2) * amp * 0.4;
+      cx.fillStyle = `rgba(${col},${((0.25 + 0.5 * Math.abs(Math.sin(a * 2 + time + j))) * m.glow).toFixed(2)})`;
+      cx.fillRect(x0 + Math.cos(a) * r, y0 + Math.sin(a) * r, 1.6, 1.6);
+    }
+  });
+}
+// Prism (prisme): rainbow streaks around a dark centre.
+function drawPrism(m, S, x0, y0, t) {
+  const time = t / 1000;
+  cx.lineWidth = 1.5;
+  for (let i = 0; i < 180; i++) {
+    const a = (i / 180) * 6.2832 + ang, n = (Math.sin(a * 5 + time * 1.3) + Math.sin(a * 11 - time)) / 2;
+    const r0 = S * (0.8 + 0.1 * n * m.glow), r1 = S * (1.3 + 0.4 * n * m.glow + 0.2 * Math.abs(Math.sin(a * 3)));
+    cx.strokeStyle = `hsla(${(a * 57.3 + time * 30) % 360},90%,62%,${(0.3 * m.glow + 0.1).toFixed(2)})`;
+    cx.beginPath(); cx.moveTo(x0 + Math.cos(a) * r0, y0 + Math.sin(a) * r0); cx.lineTo(x0 + Math.cos(a) * r1, y0 + Math.sin(a) * r1); cx.stroke();
+  }
+}
 function frame(t) {
-  const m = MOODS[mood()], c = THEMES[themeName].core;
+  const m = MOODS[mood()], TH = THEMES[themeName], c = TH.core;
   if (m.label !== last) { $("state").textContent = (last = m.label); }
   ang += m.spin;
   const Rmax = Math.min(W / 2, Hh * 0.46) - 8, S = Rmax * 0.41 * (1 + Math.sin(t / (busy > 0 ? 110 : 450)) * m.pulse), cxp = W / 2, cyp = Hh * 0.46;
@@ -690,23 +730,27 @@ function frame(t) {
   const g = cx.createRadialGradient(cxp, cyp, 0, cxp, cyp, S * 1.5);
   g.addColorStop(0, `rgba(${c},${0.6 * m.glow})`); g.addColorStop(0.45, `rgba(${c},${0.16 * m.glow})`); g.addColorStop(1, `rgba(${c},0)`);
   cx.fillStyle = g; cx.fillRect(0, 0, W, Hh);
-  for (const p of sphere) {
-    const q = rot(p, ang, 0.35), [x, y, f] = P(q), a = 0.25 + 0.75 * (q[2] + 1) / 2;
-    cx.fillStyle = `rgba(${c},${(a * m.glow + 0.1).toFixed(2)})`;
-    const s = 1.1 + 1.4 * f * 0.6; cx.fillRect(x, y, s, s);
-  }
-  cx.lineWidth = 1;
-  for (const [a, b] of frags) {
-    const p = P(rot(a, ang * 1.4, 0.35)), q = P(rot(b, ang * 1.4, 0.35));
-    cx.strokeStyle = `rgba(${c},${0.8 * m.glow})`; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke();
-  }
-  for (const r of rings) {
-    cx.strokeStyle = `rgba(${THEMES[themeName].ui},${0.22 + 0.2 * m.glow})`; cx.beginPath();
-    r.pts.forEach((p, i) => {
-      const a = rot(rot(p, r.sp * ang * 6 + r.tz, r.tx), ang * 0.3, 0.2), [x, y] = P(a);
-      i ? cx.lineTo(x, y) : cx.moveTo(x, y);
-    });
-    cx.closePath(); cx.stroke();
+  if (TH.orb === "vortex") drawVortex(TH, m, S, cxp, cyp, t);
+  else if (TH.orb === "prism") drawPrism(m, S, cxp, cyp, t);
+  else {
+    for (const p of sphere) {
+      const q = rot(p, ang, 0.35), [x, y, f] = P(q), a = 0.25 + 0.75 * (q[2] + 1) / 2;
+      cx.fillStyle = `rgba(${c},${(a * m.glow + 0.1).toFixed(2)})`;
+      const s = 1.1 + 1.4 * f * 0.6; cx.fillRect(x, y, s, s);
+    }
+    cx.lineWidth = 1;
+    for (const [a, b] of frags) {
+      const p = P(rot(a, ang * 1.4, 0.35)), q = P(rot(b, ang * 1.4, 0.35));
+      cx.strokeStyle = `rgba(${c},${0.8 * m.glow})`; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke();
+    }
+    for (const r of rings) {
+      cx.strokeStyle = `rgba(${THEMES[themeName].ui},${0.22 + 0.2 * m.glow})`; cx.beginPath();
+      r.pts.forEach((p, i) => {
+        const a = rot(rot(p, r.sp * ang * 6 + r.tz, r.tx), ang * 0.3, 0.2), [x, y] = P(a);
+        i ? cx.lineTo(x, y) : cx.moveTo(x, y);
+      });
+      cx.closePath(); cx.stroke();
+    }
   }
   // Live gauge rings: outer = CPU, middle = RAM, inner = disk. Tick marks drift slowly, the bright arc is the value.
   [["cpu", Rmax, THEMES[themeName].ui], ["ram", Rmax - 14, c], ["disk", Rmax - 28, THEMES[themeName].ui]].forEach(([k, R, col], j) => {
