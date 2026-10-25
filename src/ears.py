@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
+from collections import deque
 import urllib.request
 
 import numpy as np
@@ -14,7 +15,9 @@ import soundfile as sf
 
 API = f"http://127.0.0.1:{os.environ.get('JARVIS_PORT', '8765')}"
 RATE, FRAME = 16000, 1280  # 80 ms frames, what openWakeWord expects
-THRESHOLD = 0.5
+THRESHOLD = 0.6  # the model also fires on TV and conversation: a higher score, held for HITS frames in a row, is what counts
+HITS = 2
+PREROLL = 19  # ~1.5 s of audio kept from before the detection, so the server's Whisper can check that "Jarvis" was really said
 QUIET = 0.01  # RMS under this counts as silence
 END_QUIET, MAX_SEC = 12, 10  # stop after ~1 s of silence, or 10 s
 
@@ -24,6 +27,11 @@ def utterance_end(levels, started):
     if len(levels) >= MAX_SEC * RATE // FRAME:
         return True
     return started and len(levels) >= END_QUIET and all(l < QUIET for l in levels[-END_QUIET:])
+
+
+def streak(count, score):
+    """Frames in a row at or above THRESHOLD, given the previous count and this frame's score."""
+    return count + 1 if score >= THRESHOLD else 0
 
 
 def post(path, body, ctype):
@@ -38,9 +46,9 @@ def play(wav):
         subprocess.run(["afplay", f.name])
 
 
-def listen(rec):
-    """Record one command after the wake word: 16-bit mono WAV bytes."""
-    frames, levels, started = [], [], False
+def listen(rec, before=()):
+    """Record one command after the wake word, with the frames heard just before it: 16-bit mono WAV bytes."""
+    frames, levels, started = list(before), [], False
     while True:
         f = np.array(rec.read(), dtype=np.int16)
         frames.append(f)
@@ -63,13 +71,22 @@ def main():
     rec = PvRecorder(frame_length=FRAME, device_index=int(os.environ.get("JARVIS_MIC", -1)))  # -1: system default input
     rec.start()
     print('Jarvis ears on. Say "Hey Jarvis".', flush=True)
+    recent, hits = deque(maxlen=PREROLL), 0
     while True:
-        if oww.predict(np.array(rec.read(), dtype=np.int16))["hey_jarvis"] < THRESHOLD:
+        frame = np.array(rec.read(), dtype=np.int16)
+        recent.append(frame)
+        hits = streak(hits, oww.predict(frame)["hey_jarvis"])
+        if hits < HITS:
             continue
+        hits = 0
         subprocess.run(["afplay", "/System/Library/Sounds/Tink.aiff"])
         rec.read()  # drop the beep's tail
         try:
-            res = post("/api/voice?strict=1", listen(rec), "audio/wav")  # strict: no free-form job without "valide"
+            res = post("/api/voice?strict=1", listen(rec, list(recent)), "audio/wav")  # strict: no free-form job without "valide", and "Jarvis" must be in the words
+            if res.get("ignored"):  # a false alarm (TV, conversation): the server did not hear the name
+                print("ignored:", res.get("text"), flush=True)
+                oww.reset(); recent.clear()
+                continue
             say = res.get("say")
             print("You:", res.get("text"), "| Jarvis:", say, flush=True)
             audio = say and post("/api/tts", json.dumps({"text": say}).encode(), "application/json").get("audio")
@@ -78,7 +95,7 @@ def main():
                 play(base64.b64decode(audio))
         except Exception as e:  # server restarting or busy: stay alive
             print("error:", e, flush=True)
-        oww.reset()
+        oww.reset(); recent.clear()
 
 
 if __name__ == "__main__":

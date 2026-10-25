@@ -487,7 +487,8 @@ class Handler(BaseHTTPRequestHandler):
                 # hands-free: ignore speech unless it starts with the wake word or the conversation is still open (awake)
                 q = parse_qs(urlparse(self.path).query)
                 woke, request = router.strip_wake(text)
-                if q.get("wake") == ["1"] and not woke and q.get("awake") != ["1"]:
+                # strict (the always-on mic) always needs the name in the words: its detector also fires on TV and conversation
+                if (q.get("wake") == ["1"] or q.get("strict") == ["1"]) and not woke and q.get("awake") != ["1"]:
                     return self.send_json({"ignored": True, "text": text})
                 if not request:
                     return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
