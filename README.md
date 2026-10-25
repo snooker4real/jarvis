@@ -227,10 +227,10 @@ The history holds private text (reports, requests): keep the database private to
 
 ## Links and logs
 
-The **Liens et journaux** panel lists your own links and shows the end of a log in the report viewer. Links live in `~/.jarvis-links.json` (`JARVIS_LINKS` overrides; it stays out of git). An entry with `azure` also gets a *logs* button that runs `az containerapp logs show` (the Azure CLI must be logged in):
+The **Liens et journaux** panel lists your own links and shows the end of a log in the report viewer. Links live in `~/.jarvis-links.json` (`JARVIS_LINKS` overrides; it stays out of git). An entry with `azure` also gets a *logs* button that runs `az containerapp logs show` (the Azure CLI must be logged in). An optional `group` lists links together under a title (the ungrouped come first):
 
 ```json
-{"links": [{"name": "TV Tracker", "url": "https://tvtracker.example.azurecontainerapps.io", "azure": {"app": "tvtracker", "group": "tvtracker-rg"}},
+{"links": [{"name": "TV Tracker", "url": "https://tvtracker.example.azurecontainerapps.io", "group": "TV Tracker", "azure": {"app": "tvtracker", "group": "tvtracker-rg"}},
            {"name": "Jarvis (GitHub)", "url": "https://github.com/me/jarvis"}]}
 ```
 

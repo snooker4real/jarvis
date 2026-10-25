@@ -555,7 +555,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"already": True})
                 job["announced"] = True  # before speaking: two devices polling must not both announce
                 say = summary(job)
-                return self.send_json({"say": say, **({} if silent else {"audio": base64.b64encode(voice().speak(say)).decode()})})
+                try:
+                    audio = {} if silent else {"audio": base64.b64encode(voice().speak(say)).decode()}
+                except Exception:
+                    job["announced"] = False  # the voice failed: let the next poll try again instead of losing the announcement
+                    raise
+                return self.send_json({"say": say, **audio})
             if self.path == "/api/ask":
                 text = data.get("text", "").strip()
                 return self.send_json(handle_text(text) if text else {"error": "text required"}, 200 if text else 400)
@@ -573,7 +578,7 @@ if __name__ == "__main__":
     # iCloud may have evicted vault files to free disk; Python cannot read those directly, `cat` makes the system download them.
     def fetch_vault():  # in the background: a slow iCloud download must not keep the server down
         try:
-            subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+            subprocess.run(["find", str(VAULT) + "/", "-type", "f", "-name", "*.md", "-exec", "cat", "{}", "+"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
         except subprocess.TimeoutExpired:
             pass
     threading.Thread(target=fetch_vault, daemon=True).start()

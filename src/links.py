@@ -1,7 +1,8 @@
 """Useful links and logs for the dashboard: your own services (a link, and the logs of an Azure Container App) and Jarvis's own log files.
 
 ~/.jarvis-links.json (JARVIS_LINKS overrides) is yours and stays out of git:
-{"links": [{"name": "TV Tracker", "url": "https://...", "azure": {"app": "tvtracker", "group": "tvtracker-rg"}}]}
+{"links": [{"name": "TV Tracker", "url": "https://...", "group": "TV Tracker", "azure": {"app": "tvtracker", "group": "tvtracker-rg"}}]}
+`group` is optional: links with the same group are listed together under its title.
 `azure` is optional: it adds a "logs" button that runs `az containerapp logs show` (the Azure CLI must be logged in). Only names from this
 file reach a command line, as separate arguments.
 """
@@ -32,7 +33,7 @@ def load():
 
 
 def listing():
-    return {"links": [{"id": slug(l["name"]), "name": l["name"], "url": l["url"], "logs": bool(l.get("azure"))} for l in load()],
+    return {"links": [{"id": slug(l["name"]), "name": l["name"], "url": l["url"], "logs": bool(l.get("azure")), "group": str(l.get("group", ""))} for l in sorted(load(), key=lambda l: str(l.get("group", "")))],  # stable: the ungrouped first, a group never split in two
             "logs": [{"id": k, "name": v[0]} for k, v in OWN.items()]}
 
 

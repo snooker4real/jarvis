@@ -241,6 +241,14 @@ assert call("GET", "/api/status?x=1", local) == 200
 # a client that says nothing is dropped after a while, not kept forever
 assert server.Handler.timeout and server.Handler.timeout <= 120
 
+# a voice that fails does not use up the announcement: the next poll tries again
+server.jobs["s1"] = {"id": "s1", "label": "x", "status": "done", "output": "Ok.", "started": 1.0, "announced": False}
+V.speak = staticmethod(lambda t: (_ for _ in ()).throw(RuntimeError("kokoro down")))
+assert call("POST", "/api/say", local, "1", '{"job": "s1"}') == 500 and server.jobs["s1"]["announced"] is False
+V.speak = staticmethod(lambda t: b"wav")
+assert call("POST", "/api/say", local, "1", '{"job": "s1"}') == 200 and call("POST", "/api/say", local, "1", '{"job": "s1"}') == 200 and server.jobs["s1"]["announced"] is True
+server.jobs.clear()
+
 # a GET that fails is an error answer, not a dropped connection (iCloud evicted file, bridge down)
 real_status = server.hue.status
 server.hue.status = lambda: (_ for _ in ()).throw(OSError("Resource deadlock avoided"))
