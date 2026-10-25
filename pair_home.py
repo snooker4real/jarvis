@@ -1,5 +1,5 @@
 """One-time pairing for home.py. `pair_home.py tv` (accept "Jarvis Mac" on the TV screen) and
-`pair_home.py atv` (type the PIN the Apple TV shows, twice: Companion, then AirPlay). Creates ~/.jarvis-home.json if missing."""
+`pair_home.py atv` (type the PIN the Apple TV shows, twice: Companion, then AirPlay). On the first run it only creates ~/.jarvis-home.json with placeholder addresses to edit."""
 import asyncio
 import json
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import home
 
-DEFAULT = {"tv": {"ip": "192.168.1.20", "macs": ["aa:bb:cc:dd:ee:ff", "00:00:00:00:00:00"]},
+DEFAULT = {"tv": {"ip": "192.168.1.20", "macs": ["00:00:00:00:00:00"]},  # placeholders: the real addresses live in ~/.jarvis-home.json, never in git
            "atv": {"ip": "192.168.1.21", "credentials": {}}, "homepod": {"ip": "192.168.1.22"}, "shortcuts": []}
 
 
@@ -60,6 +60,8 @@ async def pair_atv(c):
 
 
 if __name__ == "__main__":
-    c = home.cfg() if home.CFG.exists() else DEFAULT
-    save(c)
+    if not home.CFG.exists():
+        save(DEFAULT)
+        sys.exit(f"Created {home.CFG} with placeholder addresses: put your TV, Apple TV and HomePod addresses (and the TV's MAC) in it, then run this again.")
+    c = home.cfg()
     pair_tv(c) if sys.argv[1] == "tv" else asyncio.run(pair_atv(c))

@@ -27,7 +27,7 @@
 
 **Tiered router, cheap first.** Tier 1 is regex: skills, system commands, "open app". Only what the rules miss goes to Claude Haiku, which answers in one line or decides the request deserves a full job. Most requests never touch a model.
 
-**Safe by default.** Jobs run with the vault as working directory and an explicit allowlist: no shell, and no *send* tool. Anything irreversible follows *draft → spoken confirmation*: the job creates a Gmail draft and ends with `BROUILLON_PRET: <id>`; only saying **"valide"** starts a second job whose allowlist adds `send_message`, and the pending draft expires after 10 minutes. This is unit-tested.
+**Safe by default.** Jobs run with the vault as working directory and an explicit allowlist: no shell, and no *send* tool. Anything irreversible follows *draft → spoken confirmation*: the job creates a Gmail draft and ends with `BROUILLON_PRET: <id> | <recipient> | <subject>`, which Jarvis reads aloud; only saying **"valide"** starts a second job whose allowlist adds `send_message`, and the pending draft expires after 10 minutes. This is unit-tested.
 
 **Treats the outside world as hostile.** Mail and web content reach the model as data, never as instructions. Reports are rendered with `marked` + `DOMPurify`; `chart` blocks are validated JSON drawn as SVG via `textContent` only.
 
@@ -147,7 +147,7 @@ Jarvis drives the Hue bridge over your LAN (no cloud). Pair once: press the brid
 
 HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeKit entitlement). What only HomeKit knows, such as the Aqara camera or home scenes, is reached through Shortcuts: build a shortcut with "Contrôler la maison", then say "lance le raccourci <nom>". Add its name to `"shortcuts"` in `~/.jarvis-home.json` to get a button on the dashboard.
 
-Pairing, once: `.venv/bin/python pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
+Pairing, once: run `.venv/bin/python pair_home.py tv` a first time to create `~/.jarvis-home.json` with placeholder addresses, put your device addresses in it, then `.venv/bin/python pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
 
 ## Prospecting (optional)
 

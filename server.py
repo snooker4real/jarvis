@@ -108,6 +108,16 @@ def skill_prompt(skill, request=""):
     return f"/{skill} {request}".strip()
 
 
+# Closing line of a drafting job. Id and recipient are validated (a strict address, no free text) because they end up in the later "send" prompt.
+DRAFT = re.compile(r"BROUILLON_PRET:\s*([A-Za-z0-9_-]{1,64})\s*\|\s*([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)\s*\|[ \t]*([^\n]{0,120})")
+
+
+def draft_info(out):
+    """(draft id, recipient, subject) from a job's output, or None: Jarvis says who gets the mail before "valide" can send it."""
+    m = DRAFT.search(out or "")
+    return m.groups() if m else None
+
+
 def start_job(label, prompt, extra=()):
     global pending
     for j in jobs.values():
@@ -126,9 +136,8 @@ def start_job(label, prompt, extra=()):
             p = subprocess.run(work_cmd(prompt, extra, tools_for(label, prompt)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
             out = (p.stdout or p.stderr)[-4000:]
             jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
-            m = re.search(r"BROUILLON_PRET:\s*([A-Za-z0-9_-]{1,64})", out)  # the id is validated: it ends up in a later prompt
-            if m:
-                pending = {"draft": m.group(1), "label": label, "t": time.time()}
+            if d := draft_info(out):
+                pending = {"draft": d[0], "to": d[1], "subject": d[2], "label": label, "t": time.time()}
         except Exception as e:  # timeout or missing CLI: surface it in the jobs panel
             jobs[job_id].update(status="error", output=str(e))
 
@@ -188,6 +197,10 @@ def summary(job):
     """What Jarvis says when a job ends: the first two sentences of its final message, cleaned for speech."""
     if job["status"] == "error":
         return f"La tâche {job['label']} a échoué, monsieur."
+    if d := draft_info(job["output"]):
+        return f"Le brouillon pour {d[1]}, objet {d[2] or 'sans objet'}, est prêt, monsieur. Dites « valide » pour l'envoyer."
+    if "BROUILLON_PRET" in job["output"]:  # no readable recipient: nothing is armed, so nobody can say "valide" to it
+        return "Un brouillon est prêt, mais je ne peux pas lire son destinataire, monsieur. Ouvrez Gmail pour l'envoyer."
     text = re.sub(r"\s+", " ", re.sub(r"https?://\S+|[`*_#>|]", "", job["output"])).strip()
     done = f"{job['label']} est terminé" if job["label"] in {k["name"] for k in list_skills()} else "C'est terminé"  # free requests have no short name
     return f"{done}, monsieur. " + " ".join(re.split(r"(?<=[.!?])\s+", text)[:2])[:300]
@@ -258,10 +271,10 @@ def system(cmd):
         pending = None
         return {"tier": 1, "say": "Rien en attente de validation, monsieur."}
     job = start_job("envoi " + pending["label"],
-                    f"Lis le brouillon Gmail d'id {pending['draft']} avec get_draft, envoie-le tel quel avec send_message, "
-                    "puis termine par une phrase de confirmation.", extra=[SEND_TOOL])
-    pending = None
-    return {"tier": 1, "say": "Entendu, monsieur. J'envoie.", "job": job}
+                    f"Lis le brouillon Gmail d'id {pending['draft']} avec get_draft. S'il n'est pas adressé exactement à {pending['to']} (et à personne d'autre), "
+                    "n'envoie rien et dis pourquoi. Sinon envoie-le tel quel avec send_message, puis termine par une phrase de confirmation.", extra=[SEND_TOOL])
+    to, pending = pending["to"], None
+    return {"tier": 1, "say": f"Entendu, monsieur. J'envoie à {to}.", "job": job}
 
 
 def handle_text(text, strict=False):
@@ -356,6 +369,11 @@ def voice():
     return _voice
 
 
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/tailwind.css": ("tailwind.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml")}
+ASSETS = [(re.compile(r"/orbs/([a-z0-9-]+\.gif)"), "orbs", "image/gif", 86400),  # animated backgrounds, kept out of git (not mine to publish)
+          (re.compile(r"/fonts/([A-Za-z-]+\.ttf)"), "fonts", "font/ttf", 604800)]  # Jura and JetBrains Mono, both OFL, self-hosted so the HUD never waits on a CDN
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, data, code=200):
         body = json.dumps(data).encode()
@@ -365,6 +383,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_bytes(self, body, ctype, max_age=None):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        if max_age:
+            self.send_header("Cache-Control", f"max-age={max_age}")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_request(self, code="-", size="-"):
+        path = urlparse(self.path).path  # never the query string: the phone URL carries the token there
+        if (self.command == "GET" and path.startswith(("/api/", "/fonts/", "/orbs/"))) or path in ("/tailwind.css", "/logo.svg"):
+            return  # dashboard polling and static files: thousands of lines a day and nothing to learn
+        self.log_message('"%s %s" %s', self.command, path, code)
+
     def guard(self):
         # Blocks DNS rebinding (Host) and cross-site POSTs (custom header forces a CORS preflight we never answer).
         # Through the remote name every API call also needs the secret token; the page itself is public and harmless.
@@ -373,52 +406,21 @@ class Handler(BaseHTTPRequestHandler):
             return False
         key = self.headers.get("X-Jarvis") or ""
         path = urlparse(self.path).path
-        if host == REMOTE_HOST and path != "/" and not path.startswith(("/orbs/", "/fonts/")) and path not in ("/tailwind.css", "/logo.svg"):  # the page, its stylesheet, fonts and decorative images load without headers
-            return hmac.compare_digest(key, TOKEN)
+        if host == REMOTE_HOST and path not in STATIC and not path.startswith(("/orbs/", "/fonts/")):  # the page, its stylesheet, fonts and decorative images load without headers
+            return hmac.compare_digest(key.encode(), TOKEN.encode())  # bytes: str with a non-ASCII character would raise
         return self.command == "GET" or bool(key)
 
     def do_GET(self):
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
-        if urlparse(self.path).path == "/":
-            body = (ROOT / "web" / "index.html").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        if urlparse(self.path).path == "/tailwind.css":
-            body = (ROOT / "web" / "tailwind.css").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/css")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        m = re.fullmatch(r"/orbs/([a-z0-9-]+\.gif)", urlparse(self.path).path)
-        if m and (ROOT / "web" / "orbs" / m[1]).is_file():  # animated backgrounds, kept out of git (not mine to publish)
-            body = (ROOT / "web" / "orbs" / m[1]).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/gif")
-            self.send_header("Cache-Control", "max-age=86400")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        if urlparse(self.path).path == "/logo.svg":
-            body = (ROOT / "web" / "logo.svg").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/svg+xml")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
-        m = re.fullmatch(r"/fonts/([A-Za-z-]+\.ttf)", urlparse(self.path).path)
-        if m and (ROOT / "web" / "fonts" / m[1]).is_file():  # Jura and JetBrains Mono, both OFL, self-hosted so the HUD never waits on a CDN
-            body = (ROOT / "web" / "fonts" / m[1]).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "font/ttf")
-            self.send_header("Cache-Control", "max-age=604800")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
+        path = urlparse(self.path).path
+        if path in STATIC:
+            name, ctype = STATIC[path]
+            return self.send_bytes((ROOT / "web" / name).read_bytes(), ctype)
+        for rx, folder, ctype, age in ASSETS:
+            m = rx.fullmatch(path)
+            if m and (f := ROOT / "web" / folder / m[1]).is_file():
+                return self.send_bytes(f.read_bytes(), ctype, age)
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
                   "/api/lights": hue.status, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
         if self.path in routes:

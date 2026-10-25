@@ -129,9 +129,23 @@ MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao�
 
 
 def day_events(offset=0):
-    """Events of today (0) or tomorrow (1) as [title, 'HH:MM' or 'toute la journée'], straight from EventKit (about 0.2 s)."""
+    """Events of today (0) or tomorrow (1) as [title, 'HH:MM' or 'toute la journée'], straight from EventKit (about 0.2 s).
+
+    EventKit rows carry the first and last day they cover (fields 5 and 6), so a trip that began yesterday still shows today.
+    Rows without them (the AppleScript fallback) are matched on the start text, as before.
+    """
     from datetime import date, timedelta
     d = date.today() + timedelta(days=offset)
     prefix = f"{DAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]} {d.year} à "
-    return [[t, "toute la journée" if end == "journée entière" else start[len(prefix):]]
-            for t, start, end, _ in rows(run_agenda()) if start.startswith(prefix)]
+    out = []
+    for t, start, end, *rest in rows(run_agenda()):
+        if len(rest) >= 3:
+            if not rest[1] <= d.isoformat() <= rest[2]:
+                continue
+            began_today = rest[1] == d.isoformat() and start.startswith(prefix)
+        elif start.startswith(prefix):
+            began_today = True
+        else:
+            continue
+        out.append([t, start[len(prefix):] if began_today and end != "journée entière" else "toute la journée"])
+    return out
