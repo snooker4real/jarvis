@@ -16,7 +16,12 @@ links.CFG.write_text(json.dumps({"links": [
     {"url": "https://x.example.com"}]}))
 got = links.listing()
 assert [(l["id"], l["logs"]) for l in got["links"]] == [("tv-tracker", True), ("docs", False), ("kibana", False)]  # "localhost.evil.example" is not localhost
+assert [l["group"] for l in got["links"]] == ["", "", ""]  # no group: listed without a title
 assert [l["id"] for l in got["logs"]] == ["jarvis", "ears"]
+links.CFG.write_text(json.dumps({"links": [{"name": "A", "url": "https://a.example", "group": "TV Tracker"}]}))
+assert links.listing()["links"][0]["group"] == "TV Tracker"
+links.CFG.write_text(json.dumps({"links": [{"name": "A", "url": "https://a.example", "group": "X"}, {"name": "B", "url": "https://b.example"}, {"name": "C", "url": "https://c.example", "group": "X"}]}))
+assert [l["name"] for l in links.listing()["links"]] == ["B", "A", "C"]  # a group stays together whatever the file order
 links.CFG.write_text("not json"); assert links.load() == []
 links.CFG.write_text(json.dumps({"links": [{"name": "TV Tracker", "url": "https://tv.example.com", "azure": {"app": "tv", "group": "tv-rg"}}, {"name": "Docs", "url": "https://d.example.com"}]}))
 

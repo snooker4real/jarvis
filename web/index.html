@@ -207,14 +207,14 @@
   <main class="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
     <div class="col flex flex-col gap-3">
       <section class="panel">
-        <h2>Diagnostic système</h2>
+        <h2>🩺 Diagnostic système</h2>
         <div class="gauges">
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-cpu" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-cpu">–</text></svg><span>CPU</span></div>
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-ram" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-ram">–</text></svg><span>RAM</span></div>
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-disk" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-disk">–</text></svg><span>Disque</span></div>
         </div>
-        <h2>Charge CPU</h2><canvas class="spark" id="sp-cpu" aria-hidden="true"></canvas>
-        <h2>Réseau</h2><canvas class="spark" id="sp-net" aria-hidden="true"></canvas>
+        <h2>🧠 Charge CPU</h2><canvas class="spark" id="sp-cpu" aria-hidden="true"></canvas>
+        <h2>📡 Réseau</h2><canvas class="spark" id="sp-net" aria-hidden="true"></canvas>
         <div class="kv"><span>↓ réception</span><b id="net-down">–</b></div>
         <div class="kv"><span>↑ envoi</span><b id="net-up">–</b></div>
         <div class="kv"><span>charge</span><b id="load">–</b></div>
@@ -227,8 +227,8 @@
           <div class="tile"><b id="n-jobs">–</b><span>actives</span></div>
         </div>
       </section>
-      <section class="panel"><h2 id="net-title">Appareils</h2><div id="net"></div></section>
-      <section class="panel"><h2>Liens et journaux</h2><div id="links"></div></section>
+      <section class="panel"><h2 id="net-title">🖥️ Appareils</h2><div id="net"></div></section>
+      <section class="panel"><h2>🔗 Liens et journaux</h2><div id="links"></div></section>
     </div>
 
     <div class="col center flex flex-col gap-3 max-lg:order-first">
@@ -246,11 +246,11 @@
     </div>
 
     <div class="col flex flex-col gap-3">
-      <section class="panel"><h2>Lumières</h2><div id="lights"></div></section>
-      <section class="panel"><h2>Maison</h2><div id="home"></div></section>
-      <section class="panel grow"><h2>Prospection</h2><div id="prosp"></div></section>
-      <section class="panel grow"><h2>Tâches</h2><div id="jobs"></div></section>
-      <section class="panel grow"><h2>Rapports</h2><div id="outputs"></div></section>
+      <section class="panel"><h2>💡 Lumières</h2><div id="lights"></div></section>
+      <section class="panel"><h2>🏠 Maison</h2><div id="home"></div></section>
+      <section class="panel grow"><h2>🍽️ Prospection</h2><div id="prosp"></div></section>
+      <section class="panel grow"><h2>⚙️ Tâches</h2><div id="jobs"></div></section>
+      <section class="panel grow"><h2>📄 Rapports</h2><div id="outputs"></div></section>
     </div>
   </main>
 
@@ -565,7 +565,7 @@ async function devices(scan) {
   if (scan) { button.disabled = true; button.textContent = "Scan en cours…"; box.append(button); }
   let s; try { s = scan ? await post("/api/network", "{}") : await get("/api/network"); } catch (e) { s = null; }
   if (!s || s.error || !s.devices) return box.replaceChildren(el("div", "empty", "Réseau indisponible."), button);
-  $("net-title").textContent = `Appareils (${s.devices.filter((d) => d.online).length})`;
+  $("net-title").textContent = `🖥️ Appareils (${s.devices.filter((d) => d.online).length})`;
   const row = (title, sub, ip, cls) => { const d = el("div", "dev " + cls), left = el("div"); left.append(el("b", null, title)); if (sub) left.append(el("small", null, sub)); d.append(left, el("code", null, ip)); return d; };
   const tail = s.tailnet || [];
   box.replaceChildren(
@@ -592,7 +592,9 @@ async function links() {
     if (logId) { const b = el("button", null, "logs"); b.onclick = () => showLog(logId, name); d.append(b); }
     return d;
   };
-  box.replaceChildren(...s.links.map((l) => row(l.name, l.url, l.logs && l.id)), el("div", "ph", "Journaux de Jarvis"), ...s.logs.map((l) => row(l.name, null, l.id)));
+  let last = "";
+  const rows = s.links.flatMap((l) => { const head = l.group && l.group !== last ? [el("div", "ph", l.group)] : []; last = l.group; return [...head, row(l.name, l.url, l.logs && l.id)]; });
+  box.replaceChildren(...rows, el("div", "ph", "Journaux de Jarvis"), ...s.logs.map((l) => row(l.name, null, l.id)));
 }
 links();
 
