@@ -90,7 +90,8 @@ assert media_cmd("qu'est-ce qui joue") == ("auto", "now", None) and media_cmd("r
 # apps on the TV always go to the Apple TV, whatever the verb or the app
 for text, app in [("mets Canal+ sur la télé", "canal+"), ("démarre Plex sur la télé", "plex"), ("passe sur Crunchyroll sur la télé", "crunchyroll"),
                   ("je veux regarder Netflix", "netflix"), ("mets la chaîne Arte sur la télé", "arte"), ("va sur Spotify sur l'Apple TV", "spotify")]:
-    assert media_cmd(text) == ("atv", "app", app), text
+    got = media_cmd(text)
+    assert got and got[:2] == ("atv", "app") and got[2].lower() == app, text  # the name comes from the box's list when cached
 assert media_cmd("mets le son sur la télé") is None and media_cmd("mets pause sur la télé") == ("tv", "pause", None)
 import home
 home.app_names = lambda: ["ARTE", "Crunchyroll", "App Store"]  # what the Apple TV would list
