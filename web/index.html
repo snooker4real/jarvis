@@ -89,6 +89,11 @@
   .gauge text { fill:#fff; font:700 19px var(--mono); text-anchor:middle; dominant-baseline:central; }
   .gauge span { font:500 13px var(--sans); color:var(--dim); }
   .kv { display:flex; justify-content:space-between; align-items:baseline; font:500 14px var(--sans); color:var(--dim); padding:4px 0; } .kv b { font:400 13px var(--mono); color:var(--text); }
+  .dev { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .dev b { font-weight:500; } .dev small { display:block; font-size:12px; color:var(--dim); } .dev code { flex:none; font:400 13px var(--mono); }
+  .dev.known b::before { content:""; display:inline-block; width:7px; height:7px; margin-right:8px; border-radius:50%; background:var(--ui); box-shadow:0 0 8px var(--ui); }
+  .dev.off { color:var(--dim); }
+  #net .empty { margin-top:8px; font-size:12px; } #net .chip { margin-top:10px; }
   .spark { width:100%; height:40px; display:block; margin:0 0 6px; }
   .tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:14px; }
   .tile { text-align:center; padding:8px 2px; background:var(--wash); border-radius:4px; } .tile b { display:block; font:700 18px/1.1 var(--mono); color:#fff; }
@@ -201,7 +206,7 @@
 
   <main class="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-[270px_minmax(0,1fr)_310px]">
     <div class="col flex flex-col gap-3">
-      <section class="panel grow">
+      <section class="panel">
         <h2>Diagnostic système</h2>
         <div class="gauges">
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-cpu" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-cpu">–</text></svg><span>CPU</span></div>
@@ -222,6 +227,7 @@
           <div class="tile"><b id="n-jobs">–</b><span>actives</span></div>
         </div>
       </section>
+      <section class="panel"><h2 id="net-title">Appareils</h2><div id="net"></div></section>
     </div>
 
     <div class="col center flex flex-col gap-3 max-lg:order-first">
@@ -537,6 +543,23 @@ async function home(say = "") { // `say` is shown again after the rebuild: a ref
   box.lastChild.id = "home-say"; box.lastChild.textContent = say;
 }
 home(); setInterval(home, 60000);
+
+// Devices on the local network (network.py): the server scans by itself every 45 minutes; the button asks for a fresh scan now (a few seconds).
+async function devices(scan) {
+  const box = $("net"), button = el("button", "chip", "Scanner maintenant");
+  button.onclick = () => devices(true);
+  if (scan) { button.disabled = true; button.textContent = "Scan en cours…"; box.append(button); }
+  let s; try { s = scan ? await post("/api/network", "{}") : await get("/api/network"); } catch (e) { s = null; }
+  if (!s || s.error || !s.devices) return box.replaceChildren(el("div", "empty", "Réseau indisponible."), button);
+  $("net-title").textContent = `Appareils (${s.devices.filter((d) => d.online).length})`;
+  const row = (title, sub, ip, cls) => { const d = el("div", "dev " + cls), left = el("div"); left.append(el("b", null, title)); if (sub) left.append(el("small", null, sub)); d.append(left, el("code", null, ip)); return d; };
+  const tail = s.tailnet || [];
+  box.replaceChildren(
+    ...s.devices.map((d) => row(d.label || d.name || d.vendor || "appareil inconnu", [d.label && d.name, d.vendor, d.online ? "" : "ne répond pas"].filter(Boolean).join(" · "), d.ip, (d.known ? "known" : "") + (d.online ? "" : " off"))),
+    ...(tail.length ? [(() => { const g = el("details"); g.append(el("summary", "ph", `Tailnet (${tail.length})`), ...tail.map((p) => row(p.name, `${p.os} · ${p.online ? "en ligne" : "hors ligne"}`, p.ip, p.online ? "" : "off"))); return g; })()] : []),
+    el("div", "empty", `Scan de ${new Date(s.scanned * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${s.subnet}`), button);
+}
+devices(); setInterval(devices, 120000);
 
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], net: [] };
 const rate = (n) => (n == null ? "–" : n < 1024 ? `${n} o/s` : n < 1048576 ? `${(n / 1024).toFixed(0)} Ko/s` : `${(n / 1048576).toFixed(1)} Mo/s`);

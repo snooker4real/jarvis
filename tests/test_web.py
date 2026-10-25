@@ -80,4 +80,9 @@ b = run_token("", {"jarvis-token": "old"})
 assert b["T"] == "old" and b["calls"] == []  # nothing in the address: nothing to clean
 c = run_token("?token=abc", {}, storage_ok=False)
 assert c["T"] == "abc" and c["calls"] == []  # not remembered: the address keeps it, or the next reload would lose it
+
+# the devices panel: asked once at load and every 2 minutes (the server scans every 45), and a click on "Scanner" posts a forced scan
+assert 'id="net"' in html and "devices(); setInterval(devices, 120000);" in html
+assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html and html.count("/api/network") == 2
+assert 'button.onclick = () => devices(true)' in html
 print("web ok")

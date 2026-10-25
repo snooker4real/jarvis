@@ -33,6 +33,7 @@ Pick one from the chip in the header; the choice is remembered per device.
 - **Remembers.** Everything lives in an Obsidian vault (`raw/`, `wiki/`, `outputs/`); the last six exchanges are kept as conversation context.
 - **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
 - **Reads your day.** Gmail and Google Calendar through connectors; iCloud Mail and Calendar through AppleScript and a small read-only EventKit binary.
+- **Knows what is on your network.** The dashboard lists every device on the local network with its address (a panel that refreshes by itself, a button for a fresh scan), and Jarvis answers *"quels appareils sont sur le réseau ?"* or *"quelle est l'IP de la télé ?"*. The network is scanned every 45 minutes.
 - **Shows live vitals.** CPU, RAM, disk and network sampled every 2 s and drawn as gauges, sparklines and rings around the hologram.
 - **Speaks back.** When a job finishes, Jarvis summarises it out loud, with a measured 90 % courtesy / 8 % irony / 2 % barb.
 - **Lives in two places.** A web dashboard, and the same dashboard inside Obsidian (desktop and iPhone) through a plugin.
@@ -86,6 +87,7 @@ docs/             README screenshots
 | `src/hue.py` | Philips Hue lights |
 | `src/icloud.py`, `native/agenda.swift` | iCloud Mail and Calendar collectors |
 | `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
+| `src/network.py`, `src/oui.txt` | Devices on the local network (ping sweep, reverse DNS, vendors) |
 | `src/sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
 | `web/tailwind.css`, `scripts/build-css.sh` | Layout utilities (grid, flex, breakpoints) compiled and minified from the classes used in the page |
@@ -147,7 +149,7 @@ Gmail and Google Calendar need those connectors enabled in your Claude account; 
 ./scripts/run_tests.sh
 ```
 
-One command runs every `tests/test_*.py` and exits non-zero if any fails. They cover the routing rules, the access guard and the draft/confirm flow (no send tool by default, "valide" with nothing pending does nothing, the recipient is spoken and checked), which tools each kind of job gets, the report sanitiser, the page's own logic (run with Node), the home, lights and agenda code, iCloud parsing and fallback, the system sampler, the LaunchAgent templates and the dependency lock.
+One command runs every `tests/test_*.py` and exits non-zero if any fails. They cover the routing rules, the access guard and the draft/confirm flow (no send tool by default, "valide" with nothing pending does nothing, the recipient is spoken and checked), which tools each kind of job gets, the report sanitiser, the page's own logic (run with Node), the home, lights, network and agenda code, iCloud parsing and fallback, the system sampler, the LaunchAgent templates and the dependency lock.
 
 ## Known limits
 
@@ -197,6 +199,14 @@ Jarvis drives the Hue bridge over your LAN (no cloud). Pair once: press the brid
 HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeKit entitlement). What only HomeKit knows, such as the Aqara camera or home scenes, is reached through Shortcuts: build a shortcut with "Contrôler la maison", then say "lance le raccourci <nom>". Add its name to `"shortcuts"` in `~/.jarvis-home.json` to get a button on the dashboard.
 
 Pairing, once: run `.venv/bin/python src/pair_home.py tv` a first time to create `~/.jarvis-home.json` with placeholder addresses, put your device addresses in it, then `.venv/bin/python src/pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python src/pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
+
+## Devices on the network
+
+`network.py` lists what is on the local network. A ping sweep of the /24 (253 pings, about 4 seconds) finds who answers, the router's DNS gives their names, and the ARP table adds MAC and vendor when macOS lets the process read it. The scan runs by itself every 45 minutes and the **Appareils** panel shows the last result; **Scanner maintenant** forces a new one (at most one every 10 seconds). Devices Jarvis controls (TV, Apple TV, HomePod, Hue bridge) carry their own name and stay listed as *ne répond pas* when they sleep. Tailscale peers appear in a collapsed *Tailnet* group when the `tailscale` command is installed.
+
+By voice: "quels appareils sont sur le réseau ?", "liste les appareils connectés", "scanne le réseau", "quelle est l'IP de la télé ?" (the address is read digit group by digit group).
+
+Notes: only Apple's own tools are launched (`ping`, `arp`, `ifconfig`, `route`), because macOS's Local Network privacy blocks a launchd-run Python from opening sockets itself. Under that same rule `arp` may come back empty, in which case the list simply has no MACs or vendors. Phones that use a private (random) address show as *adresse privée*. `src/oui.txt` holds the 24-bit prefixes of about thirty home-device vendors, taken once from the public IEEE registry; nothing is downloaded at run time.
 
 ## Prospecting (optional)
 

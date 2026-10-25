@@ -100,4 +100,17 @@ assert media_cmd("mets de la musique") is None
 assert media_cmd("Mais Netflix sur la télé.") and media_cmd("Mais Netflix sur la télé.")[:2] == ("atv", "app")
 assert media_cmd("Netflix sur la télé")[:2] == ("atv", "app") and media_cmd("mets le son sur la télé") is None
 assert media_cmd("mets Netflixe sur la télé")[:2] == ("atv", "app") and media_cmd("mets le son sur la télé") is None
+
+# devices on the local network: listed, rescanned, or one address asked for; never confused with the TV, lights or apps
+from router import network_cmd
+assert network_cmd("quels appareils sont sur le réseau ?") == ("list",)
+assert network_cmd("liste les appareils connectés") == ("list",)
+assert network_cmd("combien d'appareils sur le wifi") == ("list",)
+assert network_cmd("qui est connecté au wifi") == ("list",)
+assert network_cmd("scanne le réseau") == ("scan",) and network_cmd("rescanne le réseau") == ("scan",)
+assert network_cmd("quelle est l'adresse IP de la télé ?") == ("ip", "télé")
+assert network_cmd("c'est quoi l'IP du HomePod") == ("ip", "HomePod")
+assert network_cmd("donne-moi l'ip de mon iPhone.") == ("ip", "iPhone")
+for other in ["éteins la télé", "mets le son sur la télé", "lance Netflix sur la télé", "allume le salon", "ouvre Discord", "fais-moi un brief", "quel est mon tip du jour", "je suis connecté à Obsidian"]:
+    assert network_cmd(other) is None, other
 print("router media ok")

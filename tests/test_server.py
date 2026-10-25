@@ -130,6 +130,22 @@ assert "s3cret-value" not in out and "GET /" in out
 assert logged("GET", "/api/status") == "" and logged("GET", "/tailwind.css") == "" and logged("GET", "/fonts/Jura-Medium.ttf") == ""
 assert "POST /api/run" in logged("POST", "/api/run")
 
+# the network: spoken list, one address, a rescan, and a failure that never becomes a 500
+GOOD = {"scanned": 1, "subnet": "192.168.1.0/24", "tailnet": [], "devices": [
+    {"ip": "192.168.1.11", "name": "samsung", "mac": "", "vendor": "", "label": "Télé Samsung", "known": True, "online": True},
+    {"ip": "192.168.1.15", "name": "iphone-1", "mac": "", "vendor": "", "label": "", "known": False, "online": True}]}
+asked = []
+server.network.scan = lambda force=False: asked.append(force) or GOOD
+r = server.route("quels appareils sont sur le réseau ?")
+assert r["tier"] == 1 and "2 appareils" in r["say"] and "Télé Samsung" in r["say"] and asked == [False]
+assert "192 point 168 point 1 point 11" in server.route("quelle est l'IP de la télé ?")["say"]
+assert server.route("scanne le réseau")["say"].startswith("Scan terminé") and asked[-1] is True
+server.network.scan = lambda force=False: (_ for _ in ()).throw(OSError("no route"))
+assert "n'arrive pas à lire le réseau" in server.route("quels appareils sont sur le réseau")["say"]
+server.network.scan = lambda force=False: {**GOOD, "devices": [], "error": "no route"}
+assert "n'arrive pas à lire le réseau" in server.route("quels appareils sont sur le réseau")["say"]
+server.network.scan = lambda force=False: asked.append(force) or GOOD
+
 server.REMOTE_HOST, server.TOKEN = "phone.test", "s3cret"
 server.ALLOWED_HOSTS.add("phone.test")
 httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -149,6 +165,8 @@ assert call("GET", "/api/status", local) == 200 and call("POST", "/api/silent", 
 assert call("POST", "/api/silent", local, "1", '{"on": false}') == 200
 assert call("GET", "/api/status", "phone.test") == 403 and call("GET", "/api/status", "phone.test", "wrong") == 403  # remote: token or nothing
 assert call("GET", "/api/status", "phone.test", "é") == 403  # a non-ASCII key is refused, not a dropped connection
+assert call("GET", "/api/network", local) == 200 and call("GET", "/api/network", "phone.test") == 403  # the list of your devices needs the token from outside
+assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
 assert call("GET", "/api/status", "phone.test", "s3cret") == 200 and call("GET", "/?token=s3cret", "phone.test") == 200  # the page itself is public
 for public in ("/", "/tailwind.css", "/logo.svg", "/fonts/Jura-Medium.ttf"):
     assert call("GET", public, "phone.test") == 200, public  # the page and its assets load before the token is known
