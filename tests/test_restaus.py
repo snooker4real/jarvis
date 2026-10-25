@@ -31,4 +31,16 @@ restaus.subprocess.run = slow
 ts = [threading.Thread(target=restaus.set_status, args=("autre", "visité")) for _ in range(4)]
 [t.start() for t in ts]; [t.join() for t in ts]
 assert worst[0] == 1
+
+# annuler: the repo's own command does it; a cancelled restaurant stays on the list and is nowhere else
+cmds = []
+restaus.subprocess.run = lambda cmd, **k: cmds.append(cmd[2:])
+restaus.set_status("autre", "annulé"); restaus.set_status("autre", "visité")
+assert cmds == [["annuler", "autre"], ["statut", "autre", "visité"]]
+ps[3].update(statut="annulé", raison="pas un vrai restaurant", annule_le="2026-10-25")
+(d / "prospects.json").write_text(json.dumps({"prospects": ps}))
+s = restaus.summary()
+assert s["annules"] == [{"nom": "Autre", "commune": "Lyon", "raison": "pas un vrai restaurant", "quand": "2026-10-25"}]
+assert "autre" not in [c["slug"] for c in s["reserve"] + s["followup"] + s["tour"]] and s["counts"]["annulé"] == 1
+assert "Autre" not in restaus.spoken_todo() and restaus.find("autre") is None  # not found by name either: no site left to update
 print("restaus ok")

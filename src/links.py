@@ -16,6 +16,7 @@ CFG = Path(os.environ.get("JARVIS_LINKS", Path.home() / ".jarvis-links.json"))
 LOG_DIR = Path.home() / "Library" / "Logs"
 OWN = {"jarvis": ("Journal de Jarvis", "jarvis.log"), "ears": ("Journal du micro", "jarvis-ears.log")}  # id -> (title, file)
 AZ = shutil.which("az") or "/opt/homebrew/bin/az"
+SAFE = ("https://", "http://localhost:", "http://localhost/", "http://127.0.0.1:", "http://127.0.0.1/")  # a plain http link is only fine for a service on this Mac (Kibana)
 SECRET = re.compile(r"(token=|X-Jarvis[:=]\s*)\S+|\b[0-9a-f]{48}\b", re.I)  # the phone token, in a URL, a header or alone
 
 
@@ -25,7 +26,7 @@ def slug(name):
 
 def load():
     try:
-        return [l for l in json.loads(CFG.read_text()).get("links", []) if l.get("name") and str(l.get("url", "")).startswith("https://")]
+        return [l for l in json.loads(CFG.read_text()).get("links", []) if l.get("name") and str(l.get("url", "")).startswith(SAFE)]
     except (OSError, ValueError):
         return []
 

@@ -470,6 +470,18 @@ function pcard(c) {
     b.onclick = async () => { b.disabled = true; await post("/api/prospect", JSON.stringify({ slug: c.slug, statut: st })); prospects(); };
     acts.append(b);
   }
+  if (c.statut !== "signé") { // a signed restaurant is a client: the server refuses it too
+    const b = el("button", null, "annuler");
+    b.title = "Pas un vrai restaurant : retire son site de GitHub et de GitHub Pages";
+    b.onclick = async () => {
+      if (!confirm(`« ${c.nom} » n'est pas un vrai restaurant ?\n\nSon site sera retiré de GitHub et de GitHub Pages, son dossier supprimé, et il restera dans la liste Annulés pour ne jamais être recréé.`)) return;
+      b.disabled = true;
+      const r = await post("/api/prospect", JSON.stringify({ slug: c.slug, statut: "annulé" }));
+      if (r.error) { b.disabled = false; alert("Annulation impossible, rien n'est supprimé : " + r.error); return; }
+      prospects();
+    };
+    acts.append(b);
+  }
   d.append(nm, meta, links, acts);
   return d;
 }
@@ -483,7 +495,8 @@ async function prospects() {
     el("div", "meta", `${done} prospecté${done > 1 ? "s" : ""} · ${c["signé"] || 0} signé · ${s.reserve.length + s.tour.filter((t) => t.statut === "prêt").length} sites prêts`),
     ...sec(`Tournée du ${s.day ? s.day.slice(8) + "/" + s.day.slice(5, 7) : "jour"}`, s.tour, "Pas de tournée."),
     ...sec("À relancer", s.followup, "Personne à relancer."),
-    ...(s.reserve.length ? [(() => { const d = el("details"); d.append(el("summary", "ph", `En réserve (${s.reserve.length})`), ...s.reserve.map(pcard)); return d; })()] : []));
+    ...(s.reserve.length ? [(() => { const d = el("details"); d.append(el("summary", "ph", `En réserve (${s.reserve.length})`), ...s.reserve.map(pcard)); return d; })()] : []),
+    ...((s.annules || []).length ? [(() => { const d = el("details"); d.append(el("summary", "ph", `Annulés, pas de vrais restaurants (${s.annules.length})`), ...s.annules.map((a) => el("div", "meta", `${a.nom} — ${a.commune}${a.raison ? " · " + a.raison : ""}`))); return d; })()] : []));
 }
 
 // Hue lights: a switch and a brightness slider per room, plus the scenes (applied to the room picked in the list).
