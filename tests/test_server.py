@@ -1,4 +1,7 @@
+import os
 import time
+
+os.environ["JARVIS_PG"] = "host=127.0.0.1 port=1 connect_timeout=1"  # nothing listens there: the tests must not write into the real history
 import server
 
 assert not any("send" in t for t in server.CLAUDE_TOOLS)  # sending must go through the "valide" job only
@@ -45,6 +48,7 @@ print("server ok")
 
 # --- lights through route(), job pruning, always-on mic confirmation, and the access guard
 import http.client
+import json
 import threading
 
 server.hue.spoken = lambda cmd, text: f"hue {cmd[0]}"
@@ -85,10 +89,11 @@ for _ in range(50):
 assert server.pending and server.pending["to"] == "paul@x.fr"
 server.subprocess.run = real_run
 real_start, sent = server.start_job, []
-server.start_job = lambda label, prompt, extra=(): sent.append((prompt, extra)) or "j9"
+server.start_job = lambda label, prompt, extra=(): sent.append((prompt, extra, label)) or "j9"
 r = server.system("confirm")
 server.start_job = real_start
 assert "paul@x.fr" in r["say"] and "paul@x.fr" in sent[0][0] and sent[0][1] == [server.SEND_TOOL]  # spoken, and checked by the send job
+assert sent[0][2] == "envoi r1"  # named after the draft: a second send never joins the first one still running
 server.jobs.clear()
 
 server.jobs.clear()
@@ -147,31 +152,55 @@ assert "n'arrive pas à lire le réseau" in server.route("quels appareils sont s
 server.network.scan = lambda force=False: asked.append(force) or GOOD
 
 server.REMOTE_HOST, server.TOKEN = "phone.test", "s3cret"
-server.ALLOWED_HOSTS.add("phone.test")
-httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
-threading.Thread(target=httpd.serve_forever, daemon=True).start()
+httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)  # the local port
+rhttpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.RemoteHandler)  # the port `tailscale serve` points to
+for h in (httpd, rhttpd):
+    threading.Thread(target=h.serve_forever, daemon=True).start()
 
 
-def call(method, path, host, key=None, body=None, length=None):
-    c = http.client.HTTPConnection("127.0.0.1", httpd.server_port)
+def call(method, path, host, key=None, body=None, length=None, remote=False, full=False):
+    c = http.client.HTTPConnection("127.0.0.1", (rhttpd if remote else httpd).server_port)
     h = {"Host": host, **({"X-Jarvis": key} if key else {}), **({"Content-Length": length} if length else {})}
     c.request(method, path, body, h)
-    return c.getresponse().status
+    r = c.getresponse()
+    return (r.status, r.read()) if full else r.status
 
 
-local = f"127.0.0.1:{server.PORT}"
+local, rcall = f"127.0.0.1:{server.PORT}", lambda *a, **k: call(*a, remote=True, **k)
 assert call("GET", "/api/status", "evil.example") == 403  # DNS rebinding
 assert call("GET", "/api/status", local) == 200 and call("POST", "/api/silent", local, None, "{}") == 403  # a POST needs the header
 assert call("POST", "/api/silent", local, "1", '{"on": false}') == 200
-assert call("GET", "/api/status", "phone.test") == 403 and call("GET", "/api/status", "phone.test", "wrong") == 403  # remote: token or nothing
-assert call("GET", "/api/status", "phone.test", "é") == 403  # a non-ASCII key is refused, not a dropped connection
-assert call("GET", "/api/network", local) == 200 and call("GET", "/api/network", "phone.test") == 403  # the list of your devices needs the token from outside
+assert call("GET", "/api/status", "phone.test") == 403  # the local port does not know the phone's name
+# the phone's port: the token or nothing, and a Host the caller writes (the way in used to be the Host header) changes nothing
+assert rcall("GET", "/api/status", "phone.test") == 403 and rcall("GET", "/api/status", "phone.test", "wrong") == 403
+assert rcall("GET", "/api/status", local) == 403 and rcall("GET", "/api/status", "localhost:8765") == 403  # spoofed local Host, no token
+assert rcall("POST", "/api/silent", local, "1", '{"on": false}') == 403 and rcall("POST", "/api/ask", "phone.test", "1", '{"text": "x"}') == 403  # any header is not the token
+assert rcall("GET", "/api/status", "phone.test", "é") == 403  # a non-ASCII key is refused, not a dropped connection
+assert rcall("GET", "/api/network", "phone.test") == 403 and rcall("GET", "/api/history", "phone.test") == 403  # your devices and your history need the token from outside
+server.journal.summary = lambda: {"keep_days": 30}
+assert call("GET", "/api/network", local) == 200 and call("GET", "/api/history", local) == 200
 assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
-assert call("GET", "/api/status", "phone.test", "s3cret") == 200 and call("GET", "/?token=s3cret", "phone.test") == 200  # the page itself is public
+assert rcall("GET", "/api/status", "phone.test", "s3cret") == 200 and rcall("GET", "/?token=s3cret", "phone.test") == 200  # the page itself is public
 for public in ("/", "/tailwind.css", "/logo.svg", "/fonts/Jura-Medium.ttf"):
-    assert call("GET", public, "phone.test") == 200, public  # the page and its assets load before the token is known
-assert call("GET", "/fonts/nope.ttf", "phone.test") == 404 and call("GET", "/fonts/../fonts/Jura-Medium.ttf", "phone.test") == 404  # no such font, no way out of the folder
-assert call("GET", "/orbs/nope.gif", "phone.test") == 404 and call("POST", "/logo.svg", "phone.test", "x") == 404
+    assert rcall("GET", public, "phone.test") == 200, public  # the page and its assets load before the token is known
+assert rcall("GET", "/", local) == 403  # but only under the phone's own name
+assert rcall("GET", "/fonts/nope.ttf", "phone.test") == 404 and rcall("GET", "/fonts/../fonts/Jura-Medium.ttf", "phone.test") == 404  # no such font, no way out of the folder
+assert rcall("GET", "/orbs/nope.gif", "phone.test") == 404 and rcall("POST", "/logo.svg", "phone.test", "x") == 404
 assert call("POST", "/api/silent", local, "1", "x", str(server.MAX_BODY + 1)) == 413 and call("POST", "/api/silent", local, "1", "x", "abc") == 413
-httpd.shutdown()
+
+# the jobs list leaves the reports out (it is polled every 3 s); one report is fetched on its own
+server.jobs.clear()
+server.jobs["a1"] = {"id": "a1", "label": "x", "status": "done", "output": "R" * 4000, "started": 1.0, "announced": True}
+st, body = call("GET", "/api/jobs", local, full=True)
+assert st == 200 and b"RRRR" not in body and b'"a1"' in body
+assert json.loads(call("GET", "/api/jobs/a1", local, full=True)[1]) == {"output": "R" * 4000} and call("GET", "/api/jobs/zz", local) == 404
+server.jobs.clear()
+
+# a GET that fails is an error answer, not a dropped connection (iCloud evicted file, bridge down)
+real_status = server.hue.status
+server.hue.status = lambda: (_ for _ in ()).throw(OSError("Resource deadlock avoided"))
+st, body = call("GET", "/api/lights", local, full=True)
+assert st == 500 and b"deadlock" in body
+server.hue.status = real_status
+httpd.shutdown(); rhttpd.shutdown()
 print("server guard ok")

@@ -21,4 +21,14 @@ try:
     raise SystemExit("bad status accepted")
 except ValueError:
     pass
+
+# two taps at once: prospection.py never runs twice at the same time
+import threading, time
+running, worst = [0], [0]
+def slow(*a, **k):
+    running[0] += 1; worst[0] = max(worst[0], running[0]); time.sleep(0.05); running[0] -= 1
+restaus.subprocess.run = slow
+ts = [threading.Thread(target=restaus.set_status, args=("autre", "visité")) for _ in range(4)]
+[t.start() for t in ts]; [t.join() for t in ts]
+assert worst[0] == 1
 print("restaus ok")

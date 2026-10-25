@@ -7,12 +7,14 @@ import json
 import os
 import re
 import subprocess
+import threading
 import unicodedata
 from pathlib import Path
 
 REPO = Path(os.environ.get("JARVIS_RESTAUS", Path.home() / "Restaurants" / "Restaus"))
 DIR = REPO / "prospects"
 STATUSES = ("prêt", "visité", "signé", "refus")
+_lock = threading.Lock()  # prospection.py rewrites the same files: two taps must not run it twice at once
 
 
 def load():
@@ -63,8 +65,9 @@ def set_status(slug, statut):
     if statut not in STATUSES or slug not in {p.get("slug") for p in load().values()}:
         raise ValueError("unknown prospect or status")
     py = REPO / ".venv" / "bin" / "python"
-    subprocess.run([str(py) if py.exists() else "python3", "prospection.py", "statut", slug, statut], cwd=REPO, check=True, timeout=120,
-                   capture_output=True)
+    with _lock:
+        subprocess.run([str(py) if py.exists() else "python3", "prospection.py", "statut", slug, statut], cwd=REPO, check=True, timeout=120,
+                       capture_output=True)
 
 
 def spoken_tour():

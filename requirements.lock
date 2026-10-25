@@ -41,6 +41,8 @@ packaging==26.3
 phonemizer==3.4.0
 propcache==0.5.4
 protobuf==7.36.2
+psycopg-binary==3.3.6
+psycopg==3.3.6
 pvrecorder==1.2.7
 pyatv==0.18.0
 pycparser==3.12

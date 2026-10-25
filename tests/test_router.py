@@ -111,6 +111,7 @@ assert network_cmd("scanne le réseau") == ("scan",) and network_cmd("rescanne l
 assert network_cmd("quelle est l'adresse IP de la télé ?") == ("ip", "télé")
 assert network_cmd("c'est quoi l'IP du HomePod") == ("ip", "HomePod")
 assert network_cmd("donne-moi l'ip de mon iPhone.") == ("ip", "iPhone")
+assert network_cmd("écris-moi un résumé sur les appareils connectés au réseau de mon client pour demain") is None  # long: real work for a job
 for other in ["éteins la télé", "mets le son sur la télé", "lance Netflix sur la télé", "allume le salon", "ouvre Discord", "fais-moi un brief", "quel est mon tip du jour", "je suis connecté à Obsidian"]:
     assert network_cmd(other) is None, other
 print("router media ok")
