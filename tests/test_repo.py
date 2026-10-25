@@ -1,25 +1,32 @@
 import re
 from pathlib import Path
 
-root = Path(__file__).parent
+root = Path(__file__).parent.parent
 name = lambda line: re.split(r"[=<>\[ ;#]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
 
 # setup.sh installs the pinned versions, and the lock covers everything requirements.txt asks for
-assert "pip install -q -r requirements.lock" in (root / "setup.sh").read_text()
+assert "pip install -q -r requirements.lock" in (root / "scripts" / "setup.sh").read_text()
 lock = [l for l in (root / "requirements.lock").read_text().splitlines() if l and not l.startswith("#")]
 assert all("==" in l for l in lock), "every line of the lock is an exact version"
 wanted = {name(l) for l in (root / "requirements.txt").read_text().splitlines() if l.strip() and not l.startswith("#")}
 assert wanted <= {name(l) for l in lock}, wanted - {name(l) for l in lock}
 
-# one command runs every test, and it really fails when one fails
+# one command runs every test, from any folder, and it really fails when one fails
 import subprocess, tempfile, shutil
 tmp = Path(tempfile.mkdtemp())
-shutil.copy(root / "run_tests.sh", tmp)
-(tmp / "test_a.py").write_text("print('a ok')\n")
-assert subprocess.run(["./run_tests.sh"], cwd=tmp, capture_output=True).returncode == 0
-(tmp / "test_b.py").write_text("raise SystemExit('boom')\n")
-r = subprocess.run(["./run_tests.sh"], cwd=tmp, capture_output=True, text=True)
+(tmp / "scripts").mkdir(); (tmp / "tests").mkdir()
+shutil.copy(root / "scripts" / "run_tests.sh", tmp / "scripts")
+(tmp / "tests" / "test_a.py").write_text("print('a ok')\n")
+assert subprocess.run([str(tmp / "scripts" / "run_tests.sh")], cwd="/", capture_output=True).returncode == 0
+(tmp / "tests" / "test_b.py").write_text("raise SystemExit('boom')\n")
+r = subprocess.run([str(tmp / "scripts" / "run_tests.sh")], cwd="/", capture_output=True, text=True)
 assert r.returncode == 1 and "test_b.py: FAILED" in r.stdout and "test_a.py: a ok" in r.stdout
+
+# the repo root stays tidy: code lives in src/, tests in tests/, shell scripts in scripts/
+tracked = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True).stdout.split()
+loose = [f for f in tracked if "/" not in f and f.endswith((".py", ".sh", ".swift"))]
+assert not loose, loose
+assert all(f.startswith("src/") for f in tracked if f.endswith(".py") and not f.startswith("tests/"))
 
 # every image the README shows exists, and the themes it lists are the ones the page has
 readme = (root / "README.md").read_text()

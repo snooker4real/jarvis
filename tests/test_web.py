@@ -3,7 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
-html = (Path(__file__).parent / "web" / "index.html").read_text()
+html = (Path(__file__).parent.parent / "web" / "index.html").read_text()
 
 # a report is LLM text built from untrusted mail: whatever the browser would fetch by itself must be stripped before it is shown
 cfg = re.search(r"const SAFE = \{(.*?)\n\};", html, re.S).group(1)

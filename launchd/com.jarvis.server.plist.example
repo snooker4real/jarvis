@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>com.jarvis.server</string>
-<key>ProgramArguments</key><array><string>__DIR__/.venv/bin/python</string><string>server.py</string></array>
+<key>ProgramArguments</key><array><string>__DIR__/.venv/bin/python</string><string>src/server.py</string></array>
 <key>WorkingDirectory</key><string>__DIR__</string>
 <key>EnvironmentVariables</key><dict>
 <key>JARVIS_APP_DIRS</key><string>__APP_DIRS__</string>
