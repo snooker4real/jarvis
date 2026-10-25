@@ -188,6 +188,13 @@ assert rcall("GET", "/fonts/nope.ttf", "phone.test") == 404 and rcall("GET", "/f
 assert rcall("GET", "/orbs/nope.gif", "phone.test") == 404 and rcall("POST", "/logo.svg", "phone.test", "x") == 404
 assert call("POST", "/api/silent", local, "1", "x", str(server.MAX_BODY + 1)) == 413 and call("POST", "/api/silent", local, "1", "x", "abc") == 413
 
+# links and logs: the list needs the token from outside, a log is cleaned, an unknown one is a 404
+server.links.listing = lambda: {"links": [], "logs": [{"id": "jarvis", "name": "Journal de Jarvis"}]}
+server.links.logs = lambda id, n=200: f"{id}:{n}" if id == "jarvis" else None
+assert call("GET", "/api/links", local) == 200 and rcall("GET", "/api/links", "phone.test") == 403 and rcall("GET", "/api/logs/jarvis", "phone.test") == 403
+assert json.loads(call("GET", "/api/logs/jarvis", local, full=True)[1]) == {"text": "jarvis:200"} and json.loads(call("GET", "/api/logs/jarvis/50", local, full=True)[1]) == {"text": "jarvis:50"}
+assert call("GET", "/api/logs/nope", local) == 404 and call("GET", "/api/logs/..%2Fetc", local) == 404
+
 # the always-on mic (strict) is only obeyed when the words start with the name: its detector also fires on TV and conversation
 class V:
     text = ""
