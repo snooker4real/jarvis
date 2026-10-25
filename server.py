@@ -356,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         key = self.headers.get("X-Jarvis") or ""
         path = urlparse(self.path).path
-        if host == REMOTE_HOST and path != "/" and not path.startswith("/orbs/") and path != "/tailwind.css":  # the page, its stylesheet and decorative images load without headers
+        if host == REMOTE_HOST and path != "/" and not path.startswith(("/orbs/", "/fonts/")) and path != "/tailwind.css":  # the page, its stylesheet, fonts and decorative images load without headers
             return hmac.compare_digest(key, TOKEN)
         return self.command == "GET" or bool(key)
 
@@ -383,6 +383,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "image/gif")
             self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        m = re.fullmatch(r"/fonts/([A-Za-z-]+\.ttf)", urlparse(self.path).path)
+        if m and (ROOT / "web" / "fonts" / m[1]).is_file():  # Jura and JetBrains Mono, both OFL, self-hosted so the HUD never waits on a CDN
+            body = (ROOT / "web" / "fonts" / m[1]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "font/ttf")
+            self.send_header("Cache-Control", "max-age=604800")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self.wfile.write(body)
