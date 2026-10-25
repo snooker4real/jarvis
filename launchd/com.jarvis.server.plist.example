@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.jarvis.server</string>
+<key>ProgramArguments</key><array><string>__DIR__/.venv/bin/python</string><string>server.py</string></array>
+<key>WorkingDirectory</key><string>__DIR__</string>
+<key>EnvironmentVariables</key><dict>
+<key>JARVIS_APP_DIRS</key><string>__APP_DIRS__</string>
+<key>JARVIS_HOST</key><string>__HOST__</string>
+<key>PATH</key><string>__PATH__</string>
+</dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>StandardOutPath</key><string>__HOME__/Library/Logs/jarvis.log</string>
+<key>StandardErrorPath</key><string>__HOME__/Library/Logs/jarvis.log</string>
+</dict></plist>

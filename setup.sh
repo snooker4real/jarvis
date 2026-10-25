@@ -6,7 +6,7 @@ VAULT="${JARVIS_VAULT:-$HOME/Documents/Jarvis Vault}"
 KOKORO="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 
 [ -d .venv ] || python3.13 -m venv .venv
-.venv/bin/pip install -q -r requirements.txt
+.venv/bin/pip install -q -r requirements.lock  # exact versions that work; requirements.txt only says what Jarvis needs
 
 mkdir -p bin models
 # read-only calendar reader (needs Xcode command line tools); without it the agenda falls back to slower AppleScript

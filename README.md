@@ -6,7 +6,20 @@
 
 ![Idle state: hologram core wrapped in live CPU / RAM / disk rings](docs/hologram.png)
 
-*(Screenshots use a demo vault with made-up content.)*
+### Eight themes
+
+Pick one from the chip in the header; the choice is remembered per device.
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| ![hud](docs/themes/hud.png)<br>**hud** (default) | ![or](docs/themes/or.png)<br>**or** | ![bleu](docs/themes/bleu.png)<br>**bleu** | ![néon](docs/themes/neon.png)<br>**néon** |
+| ![aurore](docs/themes/aurore.png)<br>**aurore** | ![matrice](docs/themes/matrice.png)<br>**matrice** | ![prisme](docs/themes/prisme.png)<br>**prisme** | ![étincelle](docs/themes/etincelle.png)<br>**étincelle** |
+
+### On a phone
+
+<img src="docs/mobile.png" alt="The dashboard on an iPhone-sized screen: the core first, then the panels, with the voice, text and hands-free controls pinned at the bottom" width="320">
+
+*(Screenshots use made-up demo data. The animated GIF backdrops you can drop into `web/orbs/` are not in the repository, so the screenshots show the drawn hologram core that is used when no GIF is present.)*
 
 ## What it does
 
@@ -14,7 +27,8 @@
 - **Hands-free with a wake word.** Open a session and say *"Hey Jarvis, qu'est-ce que j'ai aujourd'hui ?"*. After an answer the conversation stays open for 25 s, so no need to repeat the name. Speak over Jarvis and he stops talking.
 - **Meeting mode.** *"Mode silencieux"* (or the chip in the header) switches every device to text-only answers until *"reprends la voix"*. Typed requests get written answers; spoken ones get spoken answers.
 - **Fast.** Time, date and calendar questions are answered locally in milliseconds; a warm Haiku process (instead of a fresh `claude -p` each time) answers other questions in about a second; the text shows before the voice is synthesised.
-- **Works on a phone.** Responsive layout for small iPhone screens; reports open full screen.
+- **Works on a phone.** Responsive layout for small iPhone screens (voice, text and hands-free controls pinned at the bottom, 44 px touch targets); reports open full screen.
+- **Looks like a HUD, your way.** Eight colour themes, a hologram core that follows what Jarvis is doing (idle, listening, speaking, working), and an optional animated GIF backdrop per theme.
 - **Runs skills.** Markdown skills in the vault (`morning-brief`, `email-recap`, `daily-plan`, `linkedin-post`, `vault-cleanup`, `skill-finder`) are executed by the Claude Code CLI (`claude -p`) with a tight tool allowlist.
 - **Remembers.** Everything lives in an Obsidian vault (`raw/`, `wiki/`, `outputs/`); the last six exchanges are kept as conversation context.
 - **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
@@ -27,11 +41,11 @@
 
 **Tiered router, cheap first.** Tier 1 is regex: skills, system commands, "open app". Only what the rules miss goes to Claude Haiku, which answers in one line or decides the request deserves a full job. Most requests never touch a model.
 
-**Safe by default.** Jobs run with the vault as working directory and an explicit allowlist: no shell, and no *send* tool. Anything irreversible follows *draft → spoken confirmation*: the job creates a Gmail draft and ends with `BROUILLON_PRET: <id> | <recipient> | <subject>`, which Jarvis reads aloud; only saying **"valide"** starts a second job whose allowlist adds `send_message`, and the pending draft expires after 10 minutes. This is unit-tested.
+**Safe by default.** Jobs run with the vault as working directory and an explicit allowlist: no shell, and no *send* tool. Mail and the web never meet in one job: a request that touches mail or the agenda gets no web tool, any other request gets no mail tool, and the mail-reading skills get no draft tool either (text read from a mail could otherwise tell a job that can do both to send it out). Jobs cannot edit `.claude/`, `CLAUDE.md` or `.obsidian/`, so a poisoned note cannot rewrite the skills or the plugin. Anything irreversible follows *draft → spoken confirmation*: the job creates a Gmail draft and ends with `BROUILLON_PRET: <id> | <recipient> | <subject>`; Jarvis reads the recipient aloud, only saying **"valide"** starts a second job whose allowlist adds `send_message` (it refuses if the draft is not addressed to that recipient), and the pending draft expires after 10 minutes. This is unit-tested.
 
-**Treats the outside world as hostile.** Mail and web content reach the model as data, never as instructions. Reports are rendered with `marked` + `DOMPurify`; `chart` blocks are validated JSON drawn as SVG via `textContent` only.
+**Treats the outside world as hostile.** Mail and web content reach the model as data, never as instructions. Reports are rendered with `marked` + `DOMPurify`, configured to strip everything the browser would fetch by itself (images, media, CSS, forms) so a poisoned report cannot leak data just by being opened; both scripts are pinned with subresource-integrity hashes. `chart` blocks are validated JSON drawn as SVG via `textContent` only.
 
-**Local server, minimal surface.** Python standard library only (`http.server`). It binds to `127.0.0.1`, checks the `Host` header, and requires an `X-Jarvis` header on every POST. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
+**Local server, minimal surface.** Python standard library only (`http.server`). It binds to `127.0.0.1`, checks the `Host` header, and requires an `X-Jarvis` header on every POST. The access log never records query strings (the phone URL carries the token there) and skips dashboard polling. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
 
 **Fast where it counts.** A `claude -p` process takes 8-10 s to start, so `quick.py` keeps one Haiku process alive (about 1 s per answer); simple questions never reach it. CPU comes from kernel tick counters through `ctypes` (not `top`, which blocked a loop for 8 s), network from `netstat -inb`. The iCloud agenda uses EventKit (0.2 s) and falls back to AppleScript (about 45 s) only if that fails.
 
@@ -54,12 +68,29 @@
 | `server.py` | HTTP API, jobs, draft/confirm flow, spoken summaries |
 | `router.py` | Regex rules, system commands, Haiku classification, persona |
 | `voice.py` | Local STT and TTS |
+| `ears.py` | Always-on "Hey Jarvis" on the Mac microphone (openWakeWord) |
 | `quick.py` | A warm Haiku process for fast answers |
+| `home.py`, `pair_home.py` | Samsung TV, Apple TV, HomePod, Shortcuts; one-time pairing |
+| `hue.py` | Philips Hue lights |
 | `icloud.py`, `agenda.swift` | iCloud Mail and Calendar collectors |
+| `github.py`, `restaus.py` | Coding activity from `gh`; optional prospecting repo |
 | `sysinfo.py` | Live Mac vitals |
-| `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts) |
+| `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
+| `web/tailwind.css`, `build-css.sh` | Layout utilities (grid, flex, breakpoints) compiled and minified from the classes used in the page |
+| `web/fonts/`, `web/logo.svg` | Jura and JetBrains Mono (OFL, self-hosted); the logo, also the tab icon |
 | `obsidian-plugin/` | Obsidian view (iframe on the server) and `chart` code blocks |
 | `vault-template/` | Starter vault with the skills |
+| `launchd/`, `install-services.sh` | LaunchAgent templates and the script that installs them |
+| `requirements.lock` | Exact versions of the working environment |
+| `test_*.py`, `run_tests.sh` | Tests and the command that runs them all |
+
+## The look
+
+The dashboard is one static page (`web/index.html`) with no build step for the logic. Tailwind only lays things out (grid, flex, breakpoints) and is compiled to `web/tailwind.css`; rebuild it with `./build-css.sh` (needs Node) after changing classes. Everything else is hand-written CSS driven by four variables, so a theme is just data.
+
+**Add a theme:** add an entry to `THEMES` in `web/index.html`: `ui` (interface colour), `core` (hologram colour), `bg` and `glow` (background), `text`, and optionally `gif`. It appears in the header chip by itself.
+
+**Animated backdrops:** put `sphere.gif`, `anneau.gif`, `bulle.gif`, `prisme.gif`, `station.gif` or `etincelle.gif` in `web/orbs/` (git-ignored: bring your own). A theme with a `gif` shows it, blended into the background, instead of the drawn core; a missing file falls back to the drawn core.
 
 ## Install
 
@@ -88,22 +119,28 @@ Useful options:
 | `JARVIS_TOKEN_FILE` | Where the access token lives (default `~/.jarvis-token`, created on first start) |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
 
-To start Jarvis at login, run it from a `launchd` LaunchAgent with `KeepAlive`.
+To start Jarvis at login and restart it if it stops, install the LaunchAgents (server, always-on ears, and the page that opens the dashboard):
+
+```bash
+JARVIS_HOST=my-mac.my-tailnet.ts.net ./install-services.sh   # JARVIS_HOST, JARVIS_APP_DIRS and JARVIS_MIC are optional; --no-load only writes the files
+```
+
+Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `setup.sh` installs the exact versions in `requirements.lock`; after changing `requirements.txt`, refresh it with `.venv/bin/pip freeze > requirements.lock` and keep its two header lines.
 
 Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
 
 ## Tests
 
 ```bash
-python3 test_router.py && python3 test_server.py && python3 test_icloud.py && python3 test_sysinfo.py && python3 test_quick.py
+./run_tests.sh
 ```
 
-They cover routing rules, the draft/confirm guard (no send tool by default, "valide" with nothing pending does nothing), iCloud parsing and fallback, and the system sampler.
+One command runs every `test_*.py` and exits non-zero if any fails. They cover the routing rules, the access guard and the draft/confirm flow (no send tool by default, "valide" with nothing pending does nothing, the recipient is spoken and checked), which tools each kind of job gets, the report sanitiser, the page's own logic (run with Node), the home, lights and agenda code, iCloud parsing and fallback, the system sampler, the LaunchAgent templates and the dependency lock.
 
 ## Known limits
 
 - macOS only (AppleScript, EventKit, kernel stats, `open -a`).
-- Hands-free mode uses a fixed volume threshold, not a real voice-activity detector, and the wake word is detected by Whisper's transcript (it sometimes hears "Hey" as "Et" or "Aix"), not by a dedicated wake-word model.
+- Hands-free mode uses a fixed volume threshold, not a real voice-activity detector, and in the browser the wake word is found in Whisper's transcript (it sometimes hears "Hey" as "Et" or "Aix"). The always-on microphone (`ears.py`) uses a dedicated wake-word model instead.
 - Interrupting Jarvis relies on the browser's echo cancellation: with loud speakers close to the microphone, headphones work better.
 - No authentication beyond the local/Tailscale boundary: do not expose it to the public internet.
 - The microphone inside Obsidian's iframe depends on Obsidian's permissions; the browser is the reliable path.
@@ -126,7 +163,7 @@ MIT
 .venv/bin/python ears.py        # JARVIS_MIC=<index> to pick a microphone
 ```
 
-To start it at login, copy the server's LaunchAgent and point it at `ears.py`. The wake word model is English-trained: say "Hey Jarvis", then speak French.
+`./install-services.sh` also starts it at login. The wake word model is English-trained: say "Hey Jarvis", then speak French.
 
 ## GitHub activity and power commands
 
@@ -135,7 +172,7 @@ To start it at login, copy the server's LaunchAgent and point it at `ears.py`. T
 
 ## Access from the phone
 
-On the Mac the server needs no login. Through the remote name (`JARVIS_HOST`, e.g. your Tailscale name) every API call needs the secret in `~/.jarvis-token`. Open the phone URL once as `https://<your-host>/?token=<contents of ~/.jarvis-token>`; the page remembers it. `setup.sh` also writes the token into the Obsidian plugin. The always-on mic (`ears.py`) only *proposes* a free-form task ("J'ai compris : … Dites « valide »"): speech can be misheard, so nothing costly starts until you confirm.
+On the Mac the server needs no login. Through the remote name (`JARVIS_HOST`, e.g. your Tailscale name) every API call needs the secret in `~/.jarvis-token`. Open the phone URL once as `https://<your-host>/?token=<contents of ~/.jarvis-token>`; the page remembers it and removes the token from the address bar. `setup.sh` also writes the token into the Obsidian plugin. The always-on mic (`ears.py`) only *proposes* a free-form task ("J'ai compris : … Dites « valide »"): speech can be misheard, so nothing costly starts until you confirm.
 
 ## Philips Hue lights
 

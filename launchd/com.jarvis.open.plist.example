@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.jarvis.open</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/status &gt;/dev/null &amp;&amp; break; sleep 2; done; open http://127.0.0.1:8765</string></array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
