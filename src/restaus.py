@@ -8,8 +8,9 @@ import os
 import re
 import subprocess
 import threading
-import unicodedata
 from pathlib import Path
+
+from hue import norm
 
 REPO = Path(os.environ.get("JARVIS_RESTAUS", Path.home() / "Restaurants" / "Restaus"))
 DIR = REPO / "prospects"
@@ -55,10 +56,9 @@ def summary():
 
 def find(name):
     """The prospect whose name or slug contains every word of `name` (accents ignored); None unless exactly one matches."""
-    flat = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
-    words = flat(name).replace("'", " ").split()
-    hits = [p for p in load().values() if words and p["statut"] != "annulé" and all(w in flat(p["nom"] + " " + p.get("slug", "")) for w in words)]  # a cancelled one has no site to update
-    exact = [p for p in hits if flat(p["nom"]).strip() == " ".join(words)]
+    words = norm(name).replace("'", " ").split()
+    hits = [p for p in load().values() if words and p["statut"] != "annulé" and all(w in norm(p["nom"] + " " + p.get("slug", "")) for w in words)]  # a cancelled one has no site to update
+    exact = [p for p in hits if norm(p["nom"]).strip() == " ".join(words)]
     hits = exact or hits
     return hits[0] if len(hits) == 1 else None
 
@@ -70,7 +70,9 @@ def set_status(slug, statut):
     py = REPO / ".venv" / "bin" / "python"
     args = ["annuler", slug] if statut == "annulé" else ["statut", slug, statut]
     with _lock:
-        subprocess.run([str(py) if py.exists() else "python3", "prospection.py", *args], cwd=REPO, check=True, timeout=180, capture_output=True)
+        p = subprocess.run([str(py) if py.exists() else "python3", "prospection.py", *args], cwd=REPO, timeout=180, capture_output=True, text=True)
+    if p.returncode:  # the repo explains its refusals (a signed restaurant cannot be cancelled): say it, not "exit status 1"
+        raise RuntimeError(p.stderr.strip().splitlines()[-1] if p.stderr.strip() else "prospection.py a échoué")
 
 
 def spoken_tour():

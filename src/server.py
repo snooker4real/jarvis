@@ -59,11 +59,13 @@ PRIVATE_JOBS = {"email-recap", "daily-plan"}  # they always read mail bodies and
 MAIL_WORDS = re.compile(r"mails?|brouillon|gmail|agenda|calendrier|rendez-vous|r[ée]union", re.I)
 WEB_TOOLS = {"WebSearch", "WebFetch"}
 NO_EDIT = ["Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"]  # a job must not rewrite the skills, the vault rules or the Obsidian plugin (it holds the phone token); an Edit rule also covers Write
+NO_READ = ["Read(~/.*)", "Read(~/.*/**)", "Read(.obsidian/**)"]  # a job with the web must not read the Mac's secrets (gh, Azure, ssh, ~/.jarvis-*) nor the phone token copied into the plugin: a hostile page could send them out with WebFetch
 SEND_TOOL = GMAIL + "send_message"
 REPEATABLE = {"linkedin-post"}  # a new request means a new topic: never answer with today's old note
 ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source each skill refreshes right before it runs
 
 jobs = {}
+jobs_lock = threading.Lock()  # start_job checks then adds: two devices at once must not both start the same job
 history = deque(maxlen=6)  # last (request, reply) pairs: gives Jarvis the thread of the conversation
 voice_job = None  # a free-form task heard by the always-on mic, waiting for "valide" (60 s)
 power = {"cmd": None, "t": 0.0}  # reboot/shutdown waiting for "valide" (60 s)
@@ -86,7 +88,7 @@ def tools_for(label, request=""):
 def work_cmd(prompt, extra=(), tools=CLAUDE_TOOLS):
     if ENGINE == "codex":  # shortcut: codex has no per-path deny list, only its workspace sandbox; the protections above are claude-only
         return ["codex", "exec", "--sandbox", "workspace-write", prompt]
-    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *tools, *extra, "--disallowedTools", *NO_EDIT]
+    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *tools, *extra, "--disallowedTools", *NO_EDIT, *NO_READ]
 
 
 def context():
@@ -122,13 +124,15 @@ def draft_info(out):
 
 def start_job(label, prompt, extra=()):
     global pending
-    for j in jobs.values():
-        if j["label"] == label and j["status"] == "running":
-            return j["id"]  # a double tap or a repeated request joins the job already running instead of paying for a second one
-    job_id = uuid.uuid4().hex[:8]
-    jobs[job_id] = {"id": job_id, "label": label, "status": "running", "output": "", "started": time.time(), "announced": False}
-    for k in sorted((k for k, j in jobs.items() if j["status"] != "running"), key=lambda k: jobs[k]["started"])[:max(0, len(jobs) - MAX_JOBS)]:
-        del jobs[k]  # keep memory flat: only the newest MAX_JOBS stay
+    with jobs_lock:
+        for j in jobs.values():
+            if j["label"] == label and j["status"] == "running":
+                return j["id"]  # a double tap or a repeated request joins the job already running instead of paying for a second one
+        job_id = uuid.uuid4().hex[:8]
+        jobs[job_id] = {"id": job_id, "label": label, "status": "running", "output": "", "started": time.time(), "announced": False}
+        for k in sorted((k for k, j in jobs.items() if j["status"] != "running"), key=lambda k: jobs[k]["started"])[:max(0, len(jobs) - MAX_JOBS)]:
+            del jobs[k]  # keep memory flat: only the newest MAX_JOBS stay
+    journal.save_job(jobs[job_id])  # saved as running: a restart before the end leaves a trace instead of nothing
 
     def run():
         global pending
@@ -164,7 +168,7 @@ def list_outputs(limit=20):
 def status():
     notes = {d: sum(1 for _ in (VAULT / d).rglob("*.md")) for d in ("raw", "wiki", "outputs")}
     return {"engine": ENGINE, "vault": VAULT.name, "skills": len(list_skills()), "notes": notes,
-            "running": sum(j["status"] == "running" for j in jobs.values()), "jobs": len(jobs), "silent": silent, "system": dict(sysinfo.latest)}
+            "running": sum(j["status"] == "running" for j in list(jobs.values())), "jobs": len(jobs), "silent": silent, "system": dict(sysinfo.latest)}
 
 
 APP_DIRS = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications"),
@@ -261,8 +265,9 @@ def system(cmd):
     if cmd == "end":
         return {"tier": 1, "say": "À bientôt, monsieur.", "ui": "end"}
     if cmd == "clear":
-        for k in [k for k, j in jobs.items() if j["status"] != "running"]:
-            del jobs[k]
+        with jobs_lock:
+            for k in [k for k, j in jobs.items() if j["status"] != "running"]:
+                del jobs[k]
         journal.hide_jobs()  # the panel is emptied, the history keeps them
         return {"tier": 1, "say": "Tout est effacé, monsieur.", "ui": "clear"}
     if cmd == "html":
@@ -397,6 +402,7 @@ ASSETS = [(re.compile(r"/orbs/([a-z0-9-]+\.gif)"), "orbs", "image/gif", 86400), 
 
 class Handler(BaseHTTPRequestHandler):
     remote = False  # True on the port `tailscale serve` points to
+    timeout = 60  # a client that opens a connection and says nothing must not keep a thread forever
 
     def send_json(self, data, code=200):
         body = json.dumps(data).encode()
@@ -469,9 +475,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(journal.recent(m[1], m[2] or 100))
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
                   "/api/lights": hue.status, "/api/network": network.scan, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
-                  "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(jobs.values(), key=lambda j: -j["started"])]}
-        if self.path in routes:
-            return self.send_json(routes[self.path]())
+                  "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(list(jobs.values()), key=lambda j: -j["started"])]}
+        if path in routes:
+            return self.send_json(routes[path]())
         self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -497,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
                 if (q.get("wake") == ["1"] or q.get("strict") == ["1"]) and not woke and q.get("awake") != ["1"]:
                     return self.send_json({"ignored": True, "text": text})
                 if not request:
+                    if q.get("strict") == ["1"]:  # the always-on mic cannot answer a "yes?" and nobody listens to the next words
+                        return self.send_json({"ignored": True, "text": text})
                     return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
                 return self.send_json({"text": text, **handle_text(request, q.get("strict") == ["1"])})
             if self.path == "/api/tts":  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
@@ -533,7 +541,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bad light request"}, 400)
                 return self.send_json(hue.status())
             if self.path == "/api/prospect":
-                restaus.set_status(data.get("slug"), data.get("statut"))
+                try:
+                    restaus.set_status(data.get("slug"), data.get("statut"))
+                except ValueError:
+                    return self.send_json({"error": "unknown prospect or status"}, 400)
                 journal.action("prospect", f"{data.get('slug')} -> {data.get('statut')}")
                 return self.send_json(restaus.summary())
             if self.path == "/api/say":

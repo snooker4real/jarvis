@@ -31,6 +31,7 @@ now = time.time  # replaced in tests
 _lock = threading.Lock()
 _conn = None
 _retry_at = 0.0  # monotonic time before which a down database is not tried again
+_failing = False  # logged once when it goes down and once when it is back, not at every write
 timescale = False
 
 
@@ -67,12 +68,18 @@ def _db():
 
 def run(sql, args=()):
     """A write. Returns the number of rows touched, or None when the database failed (logged, never raised)."""
-    global _conn
+    global _conn, _failing
     try:
         with _lock:
-            return _db().execute(sql, args).rowcount
+            n = _db().execute(sql, args).rowcount
+        if _failing:
+            print("journal: database back", flush=True)
+            _failing = False
+        return n
     except psycopg.Error as e:
-        print("journal:", str(e).splitlines()[0] if str(e) else type(e).__name__, flush=True)
+        if not _failing:
+            print("journal:", str(e).splitlines()[0] if str(e) else type(e).__name__, flush=True)
+            _failing = True
         _conn = None
 
 
@@ -83,9 +90,10 @@ def rows(sql, args=()):
 
 
 def save_job(job):
+    ended = None if job["status"] == "running" else now()
     run("INSERT INTO jobs (id, label, status, output, started, ended) VALUES (%s, %s, %s, %s, to_timestamp(%s), to_timestamp(%s)) "
         "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, output = EXCLUDED.output, ended = EXCLUDED.ended",
-        (job["id"], job["label"], job["status"], job["output"].replace("\x00", ""), job["started"], now()))
+        (job["id"], job["label"], job["status"], job["output"].replace("\x00", ""), job["started"], ended))
 
 
 def hide_jobs():
@@ -93,7 +101,9 @@ def hide_jobs():
 
 
 def load_jobs(limit=50):
-    """Finished jobs the panel still shows after a restart, oldest first. Already announced: Jarvis does not read them out again."""
+    """Finished jobs the panel still shows after a restart, oldest first. Already announced: Jarvis does not read them out again.
+    A job still "running" in the table was cut off by the restart: it becomes an error first."""
+    run("UPDATE jobs SET status = 'error', output = 'Interrompue par un redémarrage du serveur.', ended = to_timestamp(%s) WHERE status = 'running'", (now(),))
     try:
         got = rows("SELECT id, label, status, output, extract(epoch FROM started)::float8 AS started FROM jobs WHERE NOT hidden ORDER BY started DESC LIMIT %s", (limit,))
     except psycopg.Error:
@@ -139,10 +149,7 @@ def summary():
 
 def loop(latest):
     """A vitals sample every minute, and the purge every hour (and once now)."""
-    try:
-        purge()
-    except psycopg.Error:
-        pass
+    purge()
     minutes = 0
     while True:
         time.sleep(60)

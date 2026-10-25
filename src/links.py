@@ -59,8 +59,8 @@ def logs(id, n=200):
     if not link:
         return None
     az = link["azure"]
-    try:
-        p = subprocess.run([AZ, "containerapp", "logs", "show", "--name", az["app"], "--resource-group", az["group"], "--tail", str(n), "--format", "text"],
+    try:  # az refuses a --tail above 300
+        p = subprocess.run([AZ, "containerapp", "logs", "show", "--name", az["app"], "--resource-group", az["group"], "--tail", str(min(n, 300)), "--format", "text"],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"Azure ne répond pas : {e}"

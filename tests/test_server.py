@@ -24,7 +24,8 @@ assert server.tools_for("envoi x", "Lis le brouillon Gmail d'id r1 avec get_draf
 cmd = server.work_cmd("x", [server.SEND_TOOL], server.tools_for("email-recap"))
 assert "WebFetch" not in cmd and any(x.endswith("get_thread") for x in cmd)
 deny = cmd[cmd.index("--disallowedTools") + 1:]
-assert deny == server.NO_EDIT and {"Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"} <= set(deny)
+assert deny == server.NO_EDIT + server.NO_READ and {"Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"} <= set(deny)
+assert {"Read(~/.*)", "Read(~/.*/**)", "Read(.obsidian/**)"} <= set(deny)  # a job with the web cannot read ~/.config/gh, ~/.azure, ~/.ssh, ~/.jarvis-* nor the phone token in the plugin
 assert server.SEND_TOOL in cmd[:cmd.index("--disallowedTools")] and "WebFetch" not in cmd
 
 server.pending = None
@@ -61,8 +62,18 @@ import threading as _th
 gate, real_run = _th.Event(), server.subprocess.run
 server.subprocess.run = lambda *a, **k: gate.wait(5) and type("P", (), {"stdout": "ok", "stderr": "", "returncode": 0})()
 server.jobs.clear()
+saved = []
+real_save = server.journal.save_job
+server.journal.save_job = lambda job: saved.append((job["id"], job["status"]))
 j1 = server.start_job("morning-brief", "/morning-brief"); j2 = server.start_job("morning-brief", "/morning-brief")
 assert j1 == j2 and len(server.jobs) == 1  # joins the running one
+assert saved[0] == (j1, "running")  # on record from the start: a restart cannot make it vanish
+ids, real_uuid = [], server.uuid.uuid4
+server.uuid.uuid4 = lambda: (time.sleep(0.05), real_uuid())[1]  # widen the gap between "nobody runs it" and "now it runs"
+ts = [threading.Thread(target=lambda: ids.append(server.start_job("race", "/x"))) for _ in range(8)]
+[t.start() for t in ts]; [t.join() for t in ts]
+server.uuid.uuid4 = real_uuid
+assert len(set(ids)) == 1  # eight devices at once, one job
 assert server.start_job("daily-plan", "/daily-plan") != j1  # another name is another job
 gate.set()
 for _ in range(50):
@@ -71,6 +82,7 @@ for _ in range(50):
     time.sleep(0.05)
 assert server.start_job("morning-brief", "/morning-brief") != j1  # finished: asking again starts a new one
 server.subprocess.run = real_run
+server.journal.save_job = real_save
 
 # a drafting job arms "valide" only with a real recipient, and Jarvis says who gets the mail before anyone can confirm
 assert server.draft_info("ok\nBROUILLON_PRET: r1 | paul@x.fr | Devis mars") == ("r1", "paul@x.fr", "Devis mars")
@@ -208,7 +220,8 @@ def hear(text, qs):
     return st, json.loads(body)
 assert hear("Le premier ministre de la République a dit", "?strict=1")[1].get("ignored") and not seen  # TV: not a call, nothing runs
 assert hear("Hey Jarvis, ouvre Discord", "?strict=1")[1]["say"] == "ok" and seen == ["ouvre Discord"]
-assert hear("Hey Jarvis", "?strict=1")[1]["say"] == "Oui, monsieur ?"  # the name alone: Jarvis listens
+assert hear("Hey Jarvis", "?strict=1")[1].get("ignored") and seen == ["ouvre Discord"]  # the name alone from the always-on mic: nobody listens to a "yes?", so no answer
+assert hear("Hey Jarvis", "?wake=1")[1]["say"] == "Oui, monsieur ?"  # the page's session does wait for the request
 assert hear("ouvre Discord", "?wake=1")[1].get("ignored")  # the page's hands-free session, as before
 assert hear("ouvre Discord", "?wake=1&awake=1")[1]["say"] == "ok"  # conversation still open: no name needed
 assert hear("ouvre Discord", "")[1]["say"] == "ok"  # push-to-talk: you pressed the button
@@ -221,6 +234,12 @@ st, body = call("GET", "/api/jobs", local, full=True)
 assert st == 200 and b"RRRR" not in body and b'"a1"' in body
 assert json.loads(call("GET", "/api/jobs/a1", local, full=True)[1]) == {"output": "R" * 4000} and call("GET", "/api/jobs/zz", local) == 404
 server.jobs.clear()
+
+# a query string does not make a known route unknown
+assert call("GET", "/api/status?x=1", local) == 200
+
+# a client that says nothing is dropped after a while, not kept forever
+assert server.Handler.timeout and server.Handler.timeout <= 120
 
 # a GET that fails is an error answer, not a dropped connection (iCloud evicted file, bridge down)
 real_status = server.hue.status
