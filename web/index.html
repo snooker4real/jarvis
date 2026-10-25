@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#030b14">
 <title>J.A.R.V.I.S</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="stylesheet" href="/tailwind.css">  <!-- layout utilities only (grid, flex, breakpoints); the HUD look is the CSS below. Rebuild with ./build-css.sh -->
 <style>
   /* Jura (interface) and JetBrains Mono (figures only), both OFL, served from /fonts. */
@@ -18,7 +19,8 @@
           --text:#d6f2ff; --dim: color-mix(in srgb, var(--text) 62%, var(--bg)); --gold:#ffb347; --ok:#4ade80; --err:#ff6b6b;
           --sans: "Jura", "Avenir Next", ui-sans-serif, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
   * { box-sizing:border-box; }
-  html, body { margin:0; min-height:100%; overflow-x:hidden; }
+  html, body { margin:0; min-height:100%; }
+  html { overflow-x:hidden; } body { overflow-x:clip; } /* clip, not hidden: hidden would make body a scroll container and break every sticky element */
   img, svg, canvas { max-width:100%; }
   body { background: radial-gradient(ellipse at 50% 38%, rgb(var(--glow-rgb)) 0%, var(--bg) 64%); color:var(--text); font:500 15px/1.5 var(--sans); }
   button, input, select { font:inherit; color:inherit; }
@@ -31,8 +33,9 @@
   h2 { margin:0 0 12px; font:500 15px/1.2 var(--sans); letter-spacing:.03em; color:var(--ui); }
   h2 + h2, canvas + h2, .kv + h2 { margin-top:14px; }
 
-  .logo { font:700 22px/1 var(--sans); letter-spacing:.42em; color:var(--ui); text-shadow:0 0 16px rgb(var(--ui-rgb) / .55); }
+  .logo { display:flex; align-items:center; justify-content:center; gap:12px; font:700 22px/1 var(--sans); letter-spacing:.42em; color:var(--ui); text-shadow:0 0 16px rgb(var(--ui-rgb) / .55); }
   .logo small { display:block; margin-top:6px; font:300 11px var(--sans); letter-spacing:.14em; color:var(--dim); text-shadow:none; }
+  .logo img { border-radius:10px; box-shadow:0 0 18px rgb(var(--ui-rgb) / .3); }
   .clock { text-align:center; font:400 28px/1.1 var(--mono); letter-spacing:.06em; }
   .clock small { display:block; margin-top:2px; font:500 13px var(--sans); letter-spacing:.08em; color:var(--dim); }
   .right { font:500 13px var(--sans); }
@@ -147,6 +150,11 @@
   .panel:not(.stage), .dock, .days { animation:appear .7s ease-out .5s both; }
   .stage #core, .stage .hud { animation:appear .9s ease-out both; }
 
+  @media (min-width: 1024px) {
+    .logo { justify-content:flex-start; }
+    .bar { position:sticky; bottom:0; z-index:5; margin:0 -14px -14px; padding:12px 14px; background:var(--veil); border-top:1px solid var(--line); backdrop-filter:blur(8px); }
+    .stage { height:calc(100vh - 300px); }
+  }
   @media (hover: none), (pointer: coarse) {
     .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:44px; }
     .lrow input { min-height:32px; }
@@ -154,7 +162,7 @@
   @media (max-width: 1023px) {
     .app { padding-bottom:270px; }
     .stage { position:relative; height:auto; min-height:340px; }
-    .grow { overflow:visible; }
+    .grow { overflow:visible; flex:none; }
   }
   @media (max-width: 600px) {
     .app { padding:10px 10px calc(262px + env(safe-area-inset-bottom)); gap:10px; }
@@ -182,7 +190,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
 <div class="app">
   <header class="grid grid-cols-1 items-center gap-3 text-center lg:grid-cols-[1fr_auto_1fr] lg:text-left">
-    <div class="logo">J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></div>
+    <div class="logo"><img src="/logo.svg" width="42" height="42" alt=""><span>J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></span></div>
     <div class="clock" aria-label="Date et heure"><span id="time">--:--:--</span><small id="date"></small></div>
     <div class="right flex flex-wrap items-center justify-center gap-1.5 lg:justify-end lg:gap-2.5"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><select class="chip" id="theme" title="Thème" aria-label="Thème"></select></div>
   </header>
@@ -239,7 +247,7 @@
 
   <nav class="dock flex gap-x-5 gap-y-3 overflow-x-auto pb-1.5 lg:flex-wrap lg:justify-center lg:overflow-visible" id="skills" aria-label="Commandes rapides"></nav>
 
-  <footer class="grid items-center gap-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[5] max-lg:grid-cols-2 max-lg:gap-2 max-lg:border-t max-lg:border-[var(--line)] max-lg:bg-[var(--veil)] max-lg:p-2.5 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[1fr_auto_1fr]">
+  <footer class="bar grid items-center gap-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[5] max-lg:grid-cols-2 max-lg:gap-2 max-lg:border-t max-lg:border-[var(--line)] max-lg:bg-[var(--veil)] max-lg:p-2.5 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[1fr_auto_1fr]">
     <form id="ask" class="flex gap-2 max-lg:order-2 max-lg:col-span-2"><input name="text" placeholder="Demande à Jarvis…" autocomplete="off" aria-label="Ta demande"><button>Envoyer</button></form>
     <button id="mic" class="max-lg:order-1 max-lg:col-span-2 lg:min-w-[380px]"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg><span>Parler à Jarvis<small>Ctrl+Alt+J</small></span></button>
     <button id="session" class="max-lg:order-3 max-lg:col-span-2 max-lg:w-full lg:justify-self-end">∞ Session mains libres</button>
