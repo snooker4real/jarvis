@@ -127,7 +127,9 @@ def light_cmd(text):
 D_TV = re.compile(r"\bt[ée]l[ée]\w*|\btv\b", re.I)
 D_ATV = re.compile(r"\bapple ?tv\b", re.I)
 D_POD = re.compile(r"\bhome ?pod\b|\benceintes?\b|\bmusique\b", re.I)
-APPS = r"netflix|youtube|prime|disney|spotify|plex"
+APPS = r"netflix|youtube|prime(?: video)?|disney\+?|spotify|plex|canal\+?|arte|crunchyroll|twitch|tf1\+?|hbo(?: max)?|molotov|france ?tv|paramount\+?|deezer"
+APP_VERB = r"(?:lance|ouvre|d[ée]marre|mets|met|passe(?: sur)?|va sur|regarde|joue)"
+NOT_APP = re.compile(r"^(?:le\s+)?(?:son|volume|pause|lecture|muet|silence|t[ée]l[ée]\w*|tv|apple ?tv|la t[ée]l[ée]\w*)$|^\d+$", re.I)
 SHORTCUT = re.compile(r"\b(?:lance|ex[ée]cute|d[ée]clenche)\s+(?:le\s+)?raccourci\s+(.+?)[.!?\s]*$", re.I)
 TRANSPORT = {"pause": r"pause", "play": r"play|reprends(?: la lecture)?|relance la musique", "next": r"suivante?|piste suivante|morceau suivant",
              "previous": r"pr[ée]c[ée]dente?|piste pr[ée]c[ée]dente|morceau pr[ée]c[ée]dent"}
@@ -154,10 +156,14 @@ def media_cmd(text):
     if m := re.search(r"\bcha[iî]ne\s+(suivante|pr[ée]c[ée]dente|\d{1,3})\b", text, re.I):
         w = m.group(1).lower()
         return ("tv", "channel", "+" if w.startswith("suiv") else "-" if w.startswith("pr") else int(w))
-    if dev in ("tv", "atv"):  # apps live on the Apple TV, whichever of the two the sentence names; with no device it is a Mac app
-        m = re.search(r"\b(?:lance|ouvre)\s+(?:l'appli(?:cation)?\s+)?(.+?)\s+sur\s+(?:la\s+|l')", text, re.I) or re.search(rf"\b(?:mets|met)\s+({APPS})\b", text, re.I)
-        if m:
-            return ("atv", "app", m.group(1).strip().lower())
+    # apps always go to the Apple TV and never to the model: any name is tried against the box's own app list
+    m = None
+    if dev in ("tv", "atv"):
+        m = re.search(rf"\b{APP_VERB}\s+(?:moi\s+)?(?:l'appli(?:cation)?\s+|la cha[iî]ne\s+)?(.+?)\s+(?:sur|dans)\s+(?:la\s+|le\s+|l'|ma\s+|mon\s+)", text, re.I)
+        m = m if m and not NOT_APP.match(m.group(1).strip()) else None
+    m = m or re.search(rf"\b(?:mets|met|regarde|regarder|joue)\s+(?:l'appli(?:cation)?\s+|la cha[iî]ne\s+)?({APPS})\b", text, re.I)  # a known app with no device named is the Apple TV too
+    if m:
+        return ("atv", "app", m.group(1).strip().lower())
     short = len(text.split()) <= 4  # a bare "pause" or "suivant" is a command; "fais une pause" in a long sentence is not
     for action, words in TRANSPORT.items():
         if re.search(rf"\b(?:{words})\b", text, re.I) and (dev or short):

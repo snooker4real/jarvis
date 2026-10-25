@@ -23,7 +23,8 @@ TV_NAME = "Jarvis Mac"  # a new name starts fresh: the TV remembers a refused "J
 TV_TOKEN = CFG.with_name(".jarvis-tv-token")  # the TV hands it out once you accept "Jarvis" on its screen
 # apps and inputs belong to the Apple TV (it wakes the TV and switches its input over HDMI-CEC), so the TV only gets power, volume, channels and keys
 ATV_APPS = {"netflix": "com.netflix.Netflix", "youtube": "com.google.ios.youtube", "prime": "com.amazon.aiv.AIVApp",
-            "disney": "com.disney.disneyplus", "spotify": "com.spotify.client", "plex": "com.plexapp.plex"}
+            "disney": "com.disney.disneyplus", "spotify": "com.spotify.client", "plex": "com.plexapp.plex",
+            "canal": "", "arte": "", "crunchyroll": "", "twitch": ""}  # no bundle id here: those are found by name in the box's own app list
 TV_KEYS = {"home": "KEY_HOME", "back": "KEY_RETURN", "menu": "KEY_MENU", "ok": "KEY_ENTER", "up": "KEY_UP", "down": "KEY_DOWN",
            "left": "KEY_LEFT", "right": "KEY_RIGHT", "play": "KEY_PLAY", "pause": "KEY_PAUSE", "next": "KEY_FF", "previous": "KEY_REWIND"}
 ATV_KEYS = {"home": "home", "back": "menu", "menu": "menu", "ok": "select", "up": "up", "down": "down", "left": "left", "right": "right",
