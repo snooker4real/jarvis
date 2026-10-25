@@ -83,7 +83,7 @@ Useful options:
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
 | `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
-| `JARVIS_RESTAUS` | Path of the Restaus prospecting repo (default `~/Restaurants/Restaus`) |
+| `JARVIS_RESTAUS` | Path of your prospecting repo (optional; default set in `restaus.py`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
 | `JARVIS_TOKEN_FILE` | Where the access token lives (default `~/.jarvis-token`, created on first start) |
 | `JARVIS_PHONE_URL` | At setup time, the HTTPS URL the Obsidian plugin uses on iPhone |
@@ -149,6 +149,6 @@ HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeK
 
 Pairing, once: `.venv/bin/python pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
 
-## Restaurant prospecting
+## Prospecting (optional)
 
-Jarvis reads a separate prospecting repo (a daily job finds restaurants without a website, builds a mockup site for each and writes a tour). The dashboard has a **Prospection** panel: today's tour with the mockup, phone and Maps links, a follow-up list, the sites kept in reserve, and one-click statuses (visité, signé, refus). By voice: "ma tournée du jour", "ma todo de prospection", "marque Grand Bol comme visité". Statuses are written through the repo's own `prospection.py statut` command, so its CSV and GitHub sync stay consistent.
+If you keep a separate prospecting repo (a daily job that finds leads, prepares material for each and writes a daily tour), Jarvis can read it. The dashboard then has a **Prospection** panel: today's tour with contact and map links, a follow-up list, the leads kept in reserve, and one-click statuses (visited, signed, refused). By voice: "ma tournée du jour", "ma todo de prospection", "marque <nom> comme visité". Statuses are written through the repo's own status command, so its data stays consistent. Without that repo the panel and commands stay empty.
