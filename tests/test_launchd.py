@@ -10,7 +10,7 @@ env = {**os.environ, "LAUNCH_DIR": out, "JARVIS_HOST": "jarvis-test.ts.net", "JA
 r = subprocess.run(["./scripts/install-services.sh", "--no-load"], cwd=root, env=env, capture_output=True, text=True)
 assert r.returncode == 0, r.stderr
 
-for name in ("server", "ears", "open"):
+for name in ("server", "ears", "open", "backup"):
     f = Path(out, f"com.jarvis.{name}.plist")
     text = f.read_text()
     assert not re.search(r"__[A-Z_]+__", text), f"{name}: a placeholder is left"
@@ -20,6 +20,8 @@ assert str(root) in server and "jarvis-test.ts.net" in server and "/Volumes/A &a
 assert "<string>src/server.py</string>" in server and "<string>src/ears.py</string>" in Path(out, "com.jarvis.ears.plist").read_text()  # the moved entry points
 assert "<key>KeepAlive</key><true/>" in server and "jarvis.log" in server
 assert "<string>-1</string>" in Path(out, "com.jarvis.ears.plist").read_text()  # no microphone given: the default one, never an empty string (int("") would crash ears.py)
+
+assert "<string>%s/scripts/backup-db.sh</string>" % root in Path(out, "com.jarvis.backup.plist").read_text() and "StartCalendarInterval" in Path(out, "com.jarvis.backup.plist").read_text()
 
 # nothing personal in the templates: no real host, no home folder
 for f in (root / "launchd").glob("*.example"):
