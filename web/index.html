@@ -295,6 +295,14 @@ function drawChart(spec) {
   return svg;
 }
 
+// Reports are written by an LLM that reads untrusted mail: nothing that makes the browser fetch a URL by itself (images, media, CSS, forms) may survive,
+// or a poisoned report could leak data just by being opened. Links stay: they need a click.
+const SAFE = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: ["img", "picture", "source", "video", "audio", "track", "style", "form", "input", "button", "textarea", "select"],
+  FORBID_ATTR: ["style", "srcset", "background", "poster"],
+};
+
 function renderMd(target, md) {
   target.replaceChildren();
   md.split(/```chart\n([\s\S]*?)```/).forEach((part, i) => {
@@ -304,7 +312,7 @@ function renderMd(target, md) {
       return svg && target.append(svg);
     }
     const div = document.createElement("div");
-    if (window.marked && window.DOMPurify) div.innerHTML = DOMPurify.sanitize(marked.parse(part));
+    if (window.marked && window.DOMPurify) div.innerHTML = DOMPurify.sanitize(marked.parse(part), SAFE);
     else div.style.whiteSpace = "pre-wrap", div.textContent = part; // CDN unreachable: plain text, never raw HTML
     target.append(div);
   });
