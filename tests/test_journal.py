@@ -52,6 +52,14 @@ try:
     journal.hide_jobs()
     assert journal.load_jobs() == [] and [j["id"] for j in journal.recent("jobs")] == ["new"]
 
+    # a job on record as running when the server stopped comes back as an error, and is not read out again
+    journal.save_job({"id": "cut", "label": "z", "status": "running", "output": "", "started": clock[0]})
+    assert [r for r in journal.recent("jobs") if r["id"] == "cut"][0]["ended"] is None
+    got = {j["id"]: j for j in journal.load_jobs()}
+    assert got["cut"]["status"] == "error" and got["cut"]["announced"] is True
+    cut = [r for r in journal.recent("jobs") if r["id"] == "cut"][0]
+    assert cut["status"] == "error" and "redémarrage" in cut["output"] and cut["ended"] is not None
+
     # only known tables, a bounded count, newest first
     try:
         journal.recent("pg_user")
@@ -68,7 +76,14 @@ try:
     journal._retry_at = 0.0
     assert journal.run("INSERT INTO actions VALUES (now(), 'a', 'b')") == 1
     journal.DSN = "host=127.0.0.1 port=1 connect_timeout=1"; journal._conn = None
-    assert journal.run("INSERT INTO actions VALUES (now(), 'a', 'b')") is None and journal.load_jobs() == []  # unreachable: no exception
+    import contextlib, io
+    journal._failing = False
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert journal.run("INSERT INTO actions VALUES (now(), 'a', 'b')") is None and journal.load_jobs() == []  # unreachable: no exception
+        for _ in range(5):
+            journal.run("INSERT INTO actions VALUES (now(), 'a', 'b')")
+    assert len(out.getvalue().splitlines()) == 1  # an outage is one line in the log, not one per write
     print("journal ok")
 finally:
     if journal._conn:
