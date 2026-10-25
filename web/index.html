@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#030b14">
 <title>J.A.R.V.I.S</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -20,13 +22,13 @@
           --sans: "Jura", "Avenir Next", ui-sans-serif, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
   * { box-sizing:border-box; }
   html, body { margin:0; min-height:100%; }
-  html { overflow-x:hidden; } body { overflow-x:clip; } /* clip, not hidden: hidden would make body a scroll container and break every sticky element */
+  html { overflow-x:hidden; background:var(--bg); } /* the colour behind the notch and the rubber-band scroll: never white */ body { overflow-x:clip; } /* clip, not hidden: hidden would make body a scroll container and break every sticky element */
   img, svg, canvas { max-width:100%; }
-  body { background: radial-gradient(ellipse at 50% 38%, rgb(var(--glow-rgb)) 0%, var(--bg) 64%); color:var(--text); font:500 15px/1.5 var(--sans); }
+  body { background: radial-gradient(ellipse at 50% 38%, rgb(var(--glow-rgb)) 0%, var(--bg) 64%) fixed; color:var(--text); font:500 15px/1.5 var(--sans); }
   button, input, select { font:inherit; color:inherit; }
   :focus-visible { outline:2px solid var(--ui); outline-offset:2px; }
 
-  .app { position:relative; display:grid; min-height:100vh; grid-template-rows:auto auto 1fr auto auto; gap:14px; padding:14px; }
+  .app { position:relative; display:grid; min-height:100vh; grid-template-rows:auto auto 1fr auto auto; gap:14px; padding:calc(14px + env(safe-area-inset-top)) 14px 14px; }
 
   /* Side panels stay quiet: a wash and a hairline. Only the stage gets brackets, scan and glow. */
   .panel { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:14px 16px; }
@@ -165,7 +167,7 @@
     .grow { overflow:visible; flex:none; }
   }
   @media (max-width: 600px) {
-    .app { padding:10px 10px calc(262px + env(safe-area-inset-bottom)); gap:10px; }
+    .app { padding:calc(10px + env(safe-area-inset-top)) 10px calc(262px + env(safe-area-inset-bottom)); gap:10px; }
     .panel { padding:12px; }
     .logo { font-size:18px; letter-spacing:.3em; } .logo small { display:none; }
     .clock { font-size:22px; } .clock small { font-size:12px; letter-spacing:.04em; }
