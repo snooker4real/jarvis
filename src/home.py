@@ -234,7 +234,8 @@ def find_shortcut(name, names):
 
 
 def shortcut(name):
-    found = find_shortcut(name, shortcut_names())
+    listed = cfg().get("shortcuts", [])  # the dashboard only runs these, so the voice may not run others
+    found = find_shortcut(name, [n for n in shortcut_names() if n in listed])
     if not found:
         return f"Je ne trouve pas un raccourci unique « {name} », monsieur."
     subprocess.run(["shortcuts", "run", found], capture_output=True, timeout=120, check=True)  # list args: no shell

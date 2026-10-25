@@ -89,6 +89,8 @@ IP_OF = re.compile(r"\bip\s+(?:de|du|des|d')\s*(?:la\s+|le\s+|l'|ma\s+|mon\s+)?(
 
 
 def network_cmd(text):
+    if len(text.split()) > 8:  # a long request that only mentions devices ("écris un résumé sur les appareils connectés de mon client") is real work
+        return None
     if RESCAN.search(text):
         return ("scan",)
     if m := IP_OF.search(text):

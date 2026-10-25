@@ -1,10 +1,8 @@
-"""Devices on the local network: a ping sweep of the /24 fills the ARP table, then the table is read.
+"""Devices on the local network: a ping sweep of the /24 says who is alive, the router's DNS and Jarvis's own settings give the names.
 
 The scan runs by itself every 45 minutes (and on request); everything else reads the last result. Only Apple's own tools are
-launched (ping, arp, ifconfig, route): macOS "Local Network" privacy blocks a launchd-run Python that opens sockets itself.
-Who is alive comes from the pings, names from the router's DNS (reverse lookup) and from what Jarvis already knows (TV, Apple TV,
-HomePod, Hue bridge). The ARP table adds MAC and vendor (oui.txt) when macOS lets this process read it; under the same privacy rule it
-can come back empty, and the list is then simply without MACs.
+launched (ping, route, ifconfig): macOS "Local Network" privacy blocks a launchd-run Python that opens sockets itself, and it also
+hides the ARP table from such a process, so there are no MAC addresses or vendors here.
 """
 import difflib
 import ipaddress
@@ -16,7 +14,6 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import home
 import hue
@@ -27,15 +24,11 @@ MIN_GAP = 10  # a forced scan ("Scanner") at most once every 10 s: 254 pings are
 WORKERS = 64
 PING = ["/sbin/ping", "-c1", "-W", "400", "-t", "1"]
 TAILSCALE = shutil.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-ARP = re.compile(r"^(\S+) \(([\d.]+)\) at ([0-9a-f:]+) on ", re.I | re.M)  # "(incomplete)" has no MAC: it never matches
-OUI = {}
-for line in (Path(__file__).parent / "oui.txt").read_text().splitlines():
-    if line and not line.startswith("#"):
-        OUI[line[:6]] = line[7:]
 
 _cache = {"t": 0.0, "data": None}
 _lock = threading.Lock()
 now = time.time  # replaced in tests
+on_scan = None  # called with each real scan (the server keeps it in the history)
 
 
 def sh(*cmd, timeout=20):
@@ -56,16 +49,14 @@ def lookup(ip):
 
 
 def subnet():
-    """(network, own address, gateway, own MAC): the default interface's /24 (a wider mask is cut to the /24 around us: never sweep a /16)."""
+    """(network, own address, gateway): the default interface's /24 (a wider mask is cut to the /24 around us: never sweep a /16)."""
     route = sh("route", "-n", "get", "default")
     iface = re.search(r"interface:\s*(\S+)", route).group(1)
     gateway = (re.search(r"gateway:\s*([\d.]+)", route) or [None, ""])[1]
     conf = sh("ifconfig", iface)
     ip, mask = re.search(r"inet ([\d.]+) netmask (0x[0-9a-f]+)", conf).groups()
     prefix = max(24, bin(int(mask, 16)).count("1"))
-    mac = (re.search(r"ether ([0-9a-f:]+)", conf) or [None, ""])[1]
-    mac = "" if mac == "02:00:00:00:00:00" else mac  # what macOS shows a process without the local-network permission
-    return ipaddress.ip_network(f"{ip}/{prefix}", strict=False), ip, gateway, mac
+    return ipaddress.ip_network(f"{ip}/{prefix}", strict=False), ip, gateway
 
 
 def sweep(net, own, ping=ping):
@@ -73,30 +64,6 @@ def sweep(net, own, ping=ping):
     hosts = [str(h) for h in net.hosts() if str(h) != own]
     with ThreadPoolExecutor(WORKERS) as ex:
         return {h for h, alive in zip(hosts, ex.map(ping, hosts)) if alive}
-
-
-def fix_mac(mac):
-    """arp prints 18:df:26:cb:d:b0: every part padded to two digits."""
-    return ":".join(p.zfill(2) for p in mac.lower().split(":"))
-
-
-def vendor(mac):
-    if not mac:
-        return ""
-    if int(mac[:2], 16) & 2:  # "locally administered": a phone hiding its real address, no vendor to read
-        return "adresse privée"
-    return OUI.get(mac[:8].replace(":", ""), "")
-
-
-def parse_arp(text, net):
-    out, hosts = {}, set(net.hosts())
-    for name, ip, mac in ARP.findall(text):
-        a = ipaddress.ip_address(ip)
-        if a not in hosts or mac.lower() == "ff:ff:ff:ff:ff:ff":
-            continue
-        host = name.split(".")[0] if name != "?" else ""
-        out[ip] = {"ip": ip, "name": "" if re.fullmatch(r"[0-9a-f]{12}", host, re.I) else host, "mac": fix_mac(mac)}  # a hostname that is just the MAC says nothing
-    return out
 
 
 def labels():
@@ -131,24 +98,15 @@ def tailnet():
 
 
 def _scan():
-    net, own, gateway, own_mac = subnet()
-    alive = sweep(net, own)
-    try:
-        table = sh("arp", "-a", timeout=15)
-    except subprocess.TimeoutExpired:  # the router's DNS is slow: addresses without names are better than no list
-        table = sh("arp", "-an")
-    seen = parse_arp(table, net)  # may be empty: see the top of the file
-    ips = sorted(alive | set(seen) | {own}, key=ipaddress.ip_address)
+    net, own, gateway = subnet()
+    ips = sorted(sweep(net, own) | {own}, key=ipaddress.ip_address)
     with ThreadPoolExecutor(WORKERS) as ex:
         names = dict(zip(ips, ex.map(lookup, ips)))
     known = {**labels(), own: "Ce Mac", gateway: "Box"}
-    devices = []
-    for ip in ips:
-        mac = fix_mac(own_mac) if ip == own and own_mac else seen.get(ip, {}).get("mac", "")
-        devices.append({"ip": ip, "name": seen.get(ip, {}).get("name") or names[ip], "mac": mac, "vendor": vendor(mac), "label": known.get(ip, ""), "known": ip in known, "online": True})
+    devices = [{"ip": ip, "name": names[ip], "label": known.get(ip, ""), "known": ip in known, "online": True} for ip in ips]
     for ip, label in known.items():  # a device Jarvis controls that does not answer (TV in standby, Apple TV asleep) stays in the list, marked offline
         if ip and ip not in ips and ipaddress.ip_address(ip) in net:
-            devices.append({"ip": ip, "name": "", "mac": "", "vendor": "", "label": label, "known": True, "online": False})
+            devices.append({"ip": ip, "name": "", "label": label, "known": True, "online": False})
     devices.sort(key=lambda d: ipaddress.ip_address(d["ip"]))
     return {"scanned": int(now()), "subnet": str(net), "devices": devices, "tailnet": tailnet()}
 
@@ -164,6 +122,8 @@ def scan(force=False):
         except Exception as e:  # no route, a tool missing: the dashboard shows the reason, the last good list stays
             return _cache["data"] or {"scanned": int(now()), "subnet": "", "devices": [], "tailnet": [], "error": str(e)[:120]}
         _cache.update(t=now(), data=data)
+        if on_scan:
+            on_scan(data)
         return data
 
 
@@ -174,7 +134,7 @@ def scan_loop():
 
 
 def title(d):
-    return d["label"] or d["name"] or d["vendor"] or d["ip"]
+    return d["label"] or d["name"] or d["ip"]
 
 
 def spoken(res):
@@ -195,7 +155,7 @@ def say_ip(ip):
 
 def spoken_ip(res, query):
     words = [w for w in norm(query).replace("'", " ").split() if w not in ("la", "le", "les", "l", "du", "de", "des", "ma", "mon", "mes", "d")]
-    hits = [d for d in res["devices"] if words and all(w in norm(f"{d['label']} {d['name']} {d['vendor']}") for w in words)]
+    hits = [d for d in res["devices"] if words and all(w in norm(f"{d['label']} {d['name']}") for w in words)]
     if not hits:
         close = difflib.get_close_matches(" ".join(words), [norm(title(d)) for d in res["devices"]], n=1, cutoff=0.7)
         hits = [d for d in res["devices"] if close and norm(title(d)) == close[0]]

@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import github
+import journal
 import home
 import hue
 import icloud
@@ -32,8 +33,7 @@ ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 REMOTE_HOST = os.environ.get("JARVIS_HOST")  # e.g. the Tailscale name when exposed with `tailscale serve`
-if REMOTE_HOST:
-    ALLOWED_HOSTS.add(REMOTE_HOST)
+REMOTE_PORT = int(os.environ.get("JARVIS_REMOTE_PORT", "8766"))  # `tailscale serve` points here: this port always asks for the token, whatever the Host header says
 MAX_BODY = 20 * 1024 * 1024  # a long voice clip is a few MB
 MAX_JOBS = 50
 TOKEN_FILE = Path(os.environ.get("JARVIS_TOKEN_FILE", Path.home() / ".jarvis-token"))
@@ -141,6 +141,7 @@ def start_job(label, prompt, extra=()):
                 pending = {"draft": d[0], "to": d[1], "subject": d[2], "label": label, "t": time.time()}
         except Exception as e:  # timeout or missing CLI: surface it in the jobs panel
             jobs[job_id].update(status="error", output=str(e))
+        journal.save_job(jobs[job_id])
 
     threading.Thread(target=run, daemon=True).start()
     return job_id
@@ -250,6 +251,7 @@ def system(cmd):
         return {"tier": 1, "say": f"{'Redémarrer' if cmd == 'reboot' else 'Éteindre'} le Mac mini, monsieur ? Dites « valide » pour confirmer."}
     if cmd == "confirm" and power["cmd"] and time.time() - power["t"] < 60:
         what, power["cmd"] = power["cmd"], None
+        journal.action("power", what)
         threading.Timer(4, subprocess.run, [["osascript", "-e", f'tell application "System Events" to {"restart" if what == "reboot" else "shut down"}']]).start()
         return {"tier": 1, "say": "Entendu, monsieur. Redémarrage dans quelques secondes." if what == "reboot" else "Entendu, monsieur. Extinction dans quelques secondes. Bonne soirée."}
     if cmd == "confirm" and voice_job and time.time() - voice_job["t"] < 60:
@@ -260,6 +262,7 @@ def system(cmd):
     if cmd == "clear":
         for k in [k for k, j in jobs.items() if j["status"] != "running"]:
             del jobs[k]
+        journal.hide_jobs()  # the panel is emptied, the history keeps them
         return {"tier": 1, "say": "Tout est effacé, monsieur.", "ui": "clear"}
     if cmd == "html":
         f = latest_html()
@@ -271,7 +274,8 @@ def system(cmd):
     if not pending or time.time() - pending["t"] > 600:
         pending = None
         return {"tier": 1, "say": "Rien en attente de validation, monsieur."}
-    job = start_job("envoi " + pending["label"],
+    journal.action("mail", f"{pending['to']} | {pending['subject']}")
+    job = start_job("envoi " + pending["draft"],  # the draft id, not the skill name: two sends must never merge into one running job
                     f"Lis le brouillon Gmail d'id {pending['draft']} avec get_draft. S'il n'est pas adressé exactement à {pending['to']} (et à personne d'autre), "
                     "n'envoie rien et dis pourquoi. Sinon envoie-le tel quel avec send_message, puis termine par une phrase de confirmation.", extra=[SEND_TOOL])
     to, pending = pending["to"], None
@@ -284,6 +288,7 @@ def handle_text(text, strict=False):
         history.clear()
     else:
         history.append((text[:200], res.get("say", "")[:200]))
+    journal.message(text, res.get("say", ""), res.get("tier"))
     return res
 
 
@@ -390,6 +395,8 @@ ASSETS = [(re.compile(r"/orbs/([a-z0-9-]+\.gif)"), "orbs", "image/gif", 86400), 
 
 
 class Handler(BaseHTTPRequestHandler):
+    remote = False  # True on the port `tailscale serve` points to
+
     def send_json(self, data, code=200):
         body = json.dumps(data).encode()
         self.send_response(code)
@@ -414,20 +421,29 @@ class Handler(BaseHTTPRequestHandler):
         self.log_message('"%s %s" %s', self.command, path, code)
 
     def guard(self):
-        # Blocks DNS rebinding (Host) and cross-site POSTs (custom header forces a CORS preflight we never answer).
-        # Through the remote name every API call also needs the secret token; the page itself is public and harmless.
+        # Local port: blocks DNS rebinding (Host) and cross-site POSTs (a custom header forces a CORS preflight we never answer).
+        # Remote port (what the phone reaches): the way in is the port, not the Host header, which the caller writes. Every API call needs
+        # the secret token; the page itself, its stylesheet, fonts and decorative images are public and harmless.
         host = self.headers.get("Host")
-        if host not in ALLOWED_HOSTS:
-            return False
         key = self.headers.get("X-Jarvis") or ""
         path = urlparse(self.path).path
-        if host == REMOTE_HOST and path not in STATIC and not path.startswith(("/orbs/", "/fonts/")):  # the page, its stylesheet, fonts and decorative images load without headers
-            return hmac.compare_digest(key.encode(), TOKEN.encode())  # bytes: str with a non-ASCII character would raise
-        return self.command == "GET" or bool(key)
+        if not self.remote:
+            return host in ALLOWED_HOSTS and (self.command == "GET" or bool(key))
+        if host != REMOTE_HOST:
+            return False
+        if path in STATIC or path.startswith(("/orbs/", "/fonts/")):
+            return self.command == "GET" or bool(key)
+        return hmac.compare_digest(key.encode(), TOKEN.encode())  # bytes: str with a non-ASCII character would raise
 
     def do_GET(self):
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
+        try:
+            self.get()
+        except Exception as e:  # an iCloud file not downloaded, a bridge that does not answer: an error answer, not a dropped connection
+            self.send_json({"error": str(e)}, 500)
+
+    def get(self):
         path = urlparse(self.path).path
         if path in STATIC:
             name, ctype = STATIC[path]
@@ -436,8 +452,18 @@ class Handler(BaseHTTPRequestHandler):
             m = rx.fullmatch(path)
             if m and (f := ROOT / "web" / folder / m[1]).is_file():
                 return self.send_bytes(f.read_bytes(), ctype, age)
+        if m := re.fullmatch(r"/api/jobs/(\w+)", path):  # the report of one job: the list leaves the text out, it is polled every 3 s
+            job = jobs.get(m[1])
+            return self.send_json({"output": job["output"]} if job else {"error": "no such job"}, 200 if job else 404)
+        if m := re.fullmatch(r"/api/history(?:/(\w+)(?:/(\d+))?)?", path):  # a month of jobs, messages, actions, scans and vitals
+            if not m[1]:
+                return self.send_json(journal.summary())
+            if m[1] not in journal.TABLES:
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_json(journal.recent(m[1], m[2] or 100))
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/network": network.scan, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"}, "/api/jobs": lambda: sorted(jobs.values(), key=lambda j: -j["started"])}
+                  "/api/lights": hue.status, "/api/network": network.scan, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
+                  "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(jobs.values(), key=lambda j: -j["started"])]}
         if self.path in routes:
             return self.send_json(routes[self.path]())
         self.send_json({"error": "not found"}, 404)
@@ -488,17 +514,20 @@ class Handler(BaseHTTPRequestHandler):
                 if dev not in ("tv", "atv", "homepod", "shortcut") or (dev == "shortcut" and arg not in home.cfg().get("shortcuts", [])):
                     return self.send_json({"error": "bad home request"}, 400)  # shortcuts: only the ones listed in the settings file
                 try:
+                    journal.action("home", f"{dev} {action} {arg if arg is not None else ''}".strip())
                     return self.send_json({"say": home.do(dev, action, arg)})
                 except (KeyError, TypeError, ValueError):
                     return self.send_json({"error": "bad home request"}, 400)
             if self.path == "/api/light":
                 try:
+                    journal.action("light", f"room {data.get('room')} on={data.get('on')} level={data.get('level')} scene={data.get('scene')}")
                     hue.apply(data.get("room"), data.get("on"), data.get("level"), data.get("scene"))
                 except (ValueError, KeyError, TypeError):
                     return self.send_json({"error": "bad light request"}, 400)
                 return self.send_json(hue.status())
             if self.path == "/api/prospect":
                 restaus.set_status(data.get("slug"), data.get("statut"))
+                journal.action("prospect", f"{data.get('slug')} -> {data.get('statut')}")
                 return self.send_json(restaus.summary())
             if self.path == "/api/say":
                 job = jobs.get(data.get("job"))
@@ -517,6 +546,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(e)}, 500)
 
 
+class RemoteHandler(Handler):
+    remote = True
+
+
 if __name__ == "__main__":
     print(f"Jarvis sur http://127.0.0.1:{PORT}  (vault: {VAULT}, moteur: {ENGINE})")
     # iCloud may have evicted vault files to free disk; Python cannot read those directly, `cat` makes the system download them.
@@ -527,8 +560,13 @@ if __name__ == "__main__":
             pass
     threading.Thread(target=fetch_vault, daemon=True).start()
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
+    jobs.update({j["id"]: j for j in journal.load_jobs(MAX_JOBS)})  # the panel after a restart
+    network.on_scan = journal.scan
+    threading.Thread(target=journal.loop, args=(sysinfo.latest,), daemon=True).start()  # vitals every minute, anything older than a month deleted
     threading.Thread(target=network.scan_loop, daemon=True).start()  # a scan now, then one every 45 minutes
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
     threading.Thread(target=lambda: home.refresh_apps() if not home.app_names() else None, daemon=True).start()  # the Apple TV's app names, once
     threading.Thread(target=voice, daemon=True).start()  # same for Whisper and Kokoro
+    if REMOTE_HOST:  # the phone's way in: always the token, whatever Host says
+        threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", REMOTE_PORT), RemoteHandler).serve_forever, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

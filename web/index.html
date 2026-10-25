@@ -445,7 +445,7 @@ async function refresh(force = false) {
   $("jobs").replaceChildren(...(jobs.length ? jobs.map((j) => {
     const d = el("div", "item");
     d.append(el("span", "s-" + j.status, icon[j.status]), el("span", null, j.label));
-    d.onclick = () => view(j.label, j.output || "En cours…");
+    d.onclick = async () => view(j.label, j.status === "running" ? "En cours…" : (await get("/api/jobs/" + j.id)).output || "");
     return d;
   }) : [el("div", "empty", "Aucune tâche.")]));
   $("outputs").replaceChildren(...(outputs.length ? outputs.map((o) => { const d = el("div", "item", o.name); d.onclick = () => show(o.path); return d; })
@@ -555,7 +555,7 @@ async function devices(scan) {
   const row = (title, sub, ip, cls) => { const d = el("div", "dev " + cls), left = el("div"); left.append(el("b", null, title)); if (sub) left.append(el("small", null, sub)); d.append(left, el("code", null, ip)); return d; };
   const tail = s.tailnet || [];
   box.replaceChildren(
-    ...s.devices.map((d) => row(d.label || d.name || d.vendor || "appareil inconnu", [d.label && d.name, d.vendor, d.online ? "" : "ne répond pas"].filter(Boolean).join(" · "), d.ip, (d.known ? "known" : "") + (d.online ? "" : " off"))),
+    ...s.devices.map((d) => row(d.label || d.name || "appareil inconnu", [d.label && d.name, d.online ? "" : "ne répond pas"].filter(Boolean).join(" · "), d.ip, (d.known ? "known" : "") + (d.online ? "" : " off"))),
     ...(tail.length ? [(() => { const g = el("details"); g.append(el("summary", "ph", `Tailnet (${tail.length})`), ...tail.map((p) => row(p.name, `${p.os} · ${p.online ? "en ligne" : "hors ligne"}`, p.ip, p.online ? "" : "off"))); return g; })()] : []),
     el("div", "empty", `Scan de ${new Date(s.scanned * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${s.subnet}`), button);
 }

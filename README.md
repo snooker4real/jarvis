@@ -46,7 +46,7 @@ Pick one from the chip in the header; the choice is remembered per device.
 
 **Treats the outside world as hostile.** Mail and web content reach the model as data, never as instructions. Reports are rendered with `marked` + `DOMPurify`, configured to strip everything the browser would fetch by itself (images, media, CSS, forms) so a poisoned report cannot leak data just by being opened; both scripts are pinned with subresource-integrity hashes. `chart` blocks are validated JSON drawn as SVG via `textContent` only.
 
-**Local server, minimal surface.** Python standard library only (`http.server`). It binds to `127.0.0.1`, checks the `Host` header, and requires an `X-Jarvis` header on every POST. The access log never records query strings (the phone URL carries the token there) and skips dashboard polling. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
+**Local server, minimal surface.** The HTTP server is Python's standard library (`http.server`). It binds to `127.0.0.1` on two ports: 8765 for this Mac (checks the `Host` header, requires an `X-Jarvis` header on every POST) and 8766 for the phone, which always asks for the secret token. The way in is the port, not the `Host` header, because the caller writes that header. The access log never records query strings (the phone URL carries the token there) and skips dashboard polling. Phone access goes through `tailscale serve` (HTTPS, tailnet-private), not the open internet.
 
 **Fast where it counts.** A `claude -p` process takes 8-10 s to start, so `quick.py` keeps one Haiku process alive (about 1 s per answer); simple questions never reach it. CPU comes from kernel tick counters through `ctypes` (not `top`, which blocked a loop for 8 s), network from `netstat -inb`. The iCloud agenda uses EventKit (0.2 s) and falls back to AppleScript (about 45 s) only if that fails.
 
@@ -87,7 +87,8 @@ docs/             README screenshots
 | `src/hue.py` | Philips Hue lights |
 | `src/icloud.py`, `native/agenda.swift` | iCloud Mail and Calendar collectors |
 | `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
-| `src/network.py`, `src/oui.txt` | Devices on the local network (ping sweep, reverse DNS, vendors) |
+| `src/network.py` | Devices on the local network (ping sweep, reverse DNS) |
+| `src/journal.py` | A month of history in Postgres (TimescaleDB when installed) |
 | `src/sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
 | `web/tailwind.css`, `scripts/build-css.sh` | Layout utilities (grid, flex, breakpoints) compiled and minified from the classes used in the page |
@@ -126,7 +127,9 @@ Useful options:
 | `JARVIS_VAULT` | Vault path (default `~/Documents/Jarvis Vault`) |
 | `JARVIS_ENGINE` | `claude` (default) or `codex` |
 | `JARVIS_PORT` | Port (default `8765`) |
-| `JARVIS_HOST` | Extra allowed `Host`, e.g. your Tailscale name |
+| `JARVIS_HOST` | Your Tailscale name: opens the phone port |
+| `JARVIS_REMOTE_PORT` | The phone port (default `8766`); point `tailscale serve` at it |
+| `JARVIS_PG` | Postgres connection string for the history (default `dbname=jarvis`) |
 | `JARVIS_MIC` | Input device index for `ears.py` (default: system input; list with `PvRecorder.get_available_devices()`) |
 | `JARVIS_RESTAUS` | Path of your prospecting repo (optional; default set in `restaus.py`) |
 | `JARVIS_APP_DIRS` | Extra folders of apps to search, colon-separated, e.g. `/Volumes/Data/Applications` |
@@ -186,7 +189,7 @@ MIT
 
 ## Access from the phone
 
-On the Mac the server needs no login. Through the remote name (`JARVIS_HOST`, e.g. your Tailscale name) every API call needs the secret in `~/.jarvis-token`. Open the phone URL once as `https://<your-host>/?token=<contents of ~/.jarvis-token>`; the page remembers it and removes the token from the address bar. `setup.sh` also writes the token into the Obsidian plugin. The always-on mic (`ears.py`) only *proposes* a free-form task ("J'ai compris : … Dites « valide »"): speech can be misheard, so nothing costly starts until you confirm.
+On the Mac the server needs no login. Through the phone port (`JARVIS_HOST`, e.g. your Tailscale name, served by `tailscale serve --bg 8766`) every API call needs the secret in `~/.jarvis-token`; the local port 8765 does not answer to that name. Open the phone URL once as `https://<your-host>/?token=<contents of ~/.jarvis-token>`; the page remembers it and removes the token from the address bar. `setup.sh` also writes the token into the Obsidian plugin. The always-on mic (`ears.py`) only *proposes* a free-form task ("J'ai compris : … Dites « valide »"): speech can be misheard, so nothing costly starts until you confirm.
 
 ## Philips Hue lights
 
@@ -202,11 +205,22 @@ Pairing, once: run `.venv/bin/python src/pair_home.py tv` a first time to create
 
 ## Devices on the network
 
-`network.py` lists what is on the local network. A ping sweep of the /24 (253 pings, about 4 seconds) finds who answers, the router's DNS gives their names, and the ARP table adds MAC and vendor when macOS lets the process read it. The scan runs by itself every 45 minutes and the **Appareils** panel shows the last result; **Scanner maintenant** forces a new one (at most one every 10 seconds). Devices Jarvis controls (TV, Apple TV, HomePod, Hue bridge) carry their own name and stay listed as *ne répond pas* when they sleep. Tailscale peers appear in a collapsed *Tailnet* group when the `tailscale` command is installed.
+`network.py` lists what is on the local network. A ping sweep of the /24 (253 pings, about 4 seconds) finds who answers, the router's DNS gives their names,  The scan runs by itself every 45 minutes and the **Appareils** panel shows the last result; **Scanner maintenant** forces a new one (at most one every 10 seconds). Devices Jarvis controls (TV, Apple TV, HomePod, Hue bridge) carry their own name and stay listed as *ne répond pas* when they sleep. Tailscale peers appear in a collapsed *Tailnet* group when the `tailscale` command is installed.
 
 By voice: "quels appareils sont sur le réseau ?", "liste les appareils connectés", "scanne le réseau", "quelle est l'IP de la télé ?" (the address is read digit group by digit group).
 
-Notes: only Apple's own tools are launched (`ping`, `arp`, `ifconfig`, `route`), because macOS's Local Network privacy blocks a launchd-run Python from opening sockets itself. Under that same rule `arp` may come back empty, in which case the list simply has no MACs or vendors. Phones that use a private (random) address show as *adresse privée*. `src/oui.txt` holds the 24-bit prefixes of about thirty home-device vendors, taken once from the public IEEE registry; nothing is downloaded at run time.
+Notes: only Apple's own tools are launched (`ping`, `ifconfig`, `route`), because macOS's Local Network privacy blocks a launchd-run Python from opening sockets itself. For the same reason the ARP table is unreadable to it, so there are no MAC addresses or vendors.
+
+## History (Postgres, one month)
+
+`journal.py` keeps one month in a local Postgres database: finished jobs (with their reports), every request and answer, the actions taken (lights, TV, power, mail sent, prospect status), each network scan and the Mac's vitals once a minute. With the TimescaleDB extension the time-stamped tables are hypertables with one chunk per day and the one-month retention is a native policy; without it they are plain tables and the server deletes old rows every hour. The dashboard shows the finished jobs again after a restart; "efface tout" hides them from the panel but keeps them in the history. Read it at `/api/history` (counts) and `/api/history/<jobs|messages|actions|scans|vitals>[/<n>]`.
+
+```bash
+brew services start postgresql@18 && createdb jarvis
+brew trust timescale/tap && brew install timescale/tap/timescaledb   # optional: hypertables and the native retention policy
+```
+
+The history holds private text (reports, requests): keep the database private to your user. If Postgres is down Jarvis keeps working and retries every 30 seconds. `JARVIS_PG` overrides the connection string.
 
 ## Prospecting (optional)
 
