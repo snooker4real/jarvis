@@ -108,4 +108,8 @@ assert.deepStrictEqual(hist.cpu, [5]);                           // no database:
 assert r.returncode == 0, r.stderr
 assert 'get("/api/history/vitals/60")' in html  # asked as soon as the script runs, not after the first status
 assert "get(\"/api/links\")" in html and "get(\"/api/logs/\" + id)" in html and 'id="links"' in html
+
+# cancelling a prospect asks first, tells why it failed, and a signed client has no such button
+assert "if (!confirm(" in html and 'statut: "annulé"' in html and "Annulation impossible, rien n'est supprimé" in html and 'c.statut !== "signé"' in html
+assert "Annulés, pas de vrais restaurants" in html
 print("web ok")

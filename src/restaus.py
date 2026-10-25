@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO = Path(os.environ.get("JARVIS_RESTAUS", Path.home() / "Restaurants" / "Restaus"))
 DIR = REPO / "prospects"
-STATUSES = ("prêt", "visité", "signé", "refus")
+STATUSES = ("prêt", "visité", "signé", "refus", "annulé")  # annulé: not a real restaurant, see set_status
 _lock = threading.Lock()  # prospection.py rewrites the same files: two taps must not run it twice at once
 
 
@@ -46,7 +46,9 @@ def summary():
     for p in ps.values():
         counts[p["statut"]] = counts.get(p["statut"], 0) + 1
     ready = sorted((p for p in ps.values() if p["statut"] == "prêt" and p["slug"] not in slugs), key=lambda p: -(p.get("nb_avis") or 0))
+    gone = sorted((p for p in ps.values() if p["statut"] == "annulé"), key=lambda p: p.get("annule_le", ""), reverse=True)
     return {"counts": counts, "day": day, "tour": tour,
+            "annules": [{"nom": p["nom"], "commune": p.get("commune", ""), "raison": p.get("raison", ""), "quand": p.get("annule_le", "")} for p in gone],
             "followup": [card(p) for p in ps.values() if p["statut"] == "visité"],
             "reserve": [card(p) for p in ready]}
 
@@ -55,19 +57,20 @@ def find(name):
     """The prospect whose name or slug contains every word of `name` (accents ignored); None unless exactly one matches."""
     flat = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
     words = flat(name).replace("'", " ").split()
-    hits = [p for p in load().values() if words and all(w in flat(p["nom"] + " " + p.get("slug", "")) for w in words)]
+    hits = [p for p in load().values() if words and p["statut"] != "annulé" and all(w in flat(p["nom"] + " " + p.get("slug", "")) for w in words)]  # a cancelled one has no site to update
     exact = [p for p in hits if flat(p["nom"]).strip() == " ".join(words)]
     hits = exact or hits
     return hits[0] if len(hits) == 1 else None
 
 
 def set_status(slug, statut):
+    """"annulé" runs `prospection.py annuler`: the site leaves GitHub Pages, the folder goes, the card stays on the cancelled list."""
     if statut not in STATUSES or slug not in {p.get("slug") for p in load().values()}:
         raise ValueError("unknown prospect or status")
     py = REPO / ".venv" / "bin" / "python"
+    args = ["annuler", slug] if statut == "annulé" else ["statut", slug, statut]
     with _lock:
-        subprocess.run([str(py) if py.exists() else "python3", "prospection.py", "statut", slug, statut], cwd=REPO, check=True, timeout=120,
-                       capture_output=True)
+        subprocess.run([str(py) if py.exists() else "python3", "prospection.py", *args], cwd=REPO, check=True, timeout=180, capture_output=True)
 
 
 def spoken_tour():

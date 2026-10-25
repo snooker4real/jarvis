@@ -11,10 +11,11 @@ links.CFG.write_text(json.dumps({"links": [
     {"name": "TV Tracker", "url": "https://tv.example.com", "azure": {"app": "tv", "group": "tv-rg"}},
     {"name": "Docs", "url": "https://docs.example.com"},
     {"name": "Évil", "url": "javascript:alert(1)"},  # only https links are shown
-    {"name": "Plain", "url": "http://plain.example.com"},
+    {"name": "Plain", "url": "http://plain.example.com"},  # http to somewhere else is not shown
+    {"name": "Kibana", "url": "http://localhost:5601"}, {"name": "Trick", "url": "http://localhost.evil.example"},
     {"url": "https://x.example.com"}]}))
 got = links.listing()
-assert [(l["id"], l["logs"]) for l in got["links"]] == [("tv-tracker", True), ("docs", False)]
+assert [(l["id"], l["logs"]) for l in got["links"]] == [("tv-tracker", True), ("docs", False), ("kibana", False)]  # "localhost.evil.example" is not localhost
 assert [l["id"] for l in got["logs"]] == ["jarvis", "ears"]
 links.CFG.write_text("not json"); assert links.load() == []
 links.CFG.write_text(json.dumps({"links": [{"name": "TV Tracker", "url": "https://tv.example.com", "azure": {"app": "tv", "group": "tv-rg"}}, {"name": "Docs", "url": "https://d.example.com"}]}))
