@@ -355,7 +355,8 @@ class Handler(BaseHTTPRequestHandler):
         if host not in ALLOWED_HOSTS:
             return False
         key = self.headers.get("X-Jarvis") or ""
-        if host == REMOTE_HOST and urlparse(self.path).path != "/":
+        path = urlparse(self.path).path
+        if host == REMOTE_HOST and path != "/" and not path.startswith("/orbs/"):  # the page and its decorative images load without headers
             return hmac.compare_digest(key, TOKEN)
         return self.command == "GET" or bool(key)
 
@@ -366,6 +367,15 @@ class Handler(BaseHTTPRequestHandler):
             body = (ROOT / "web" / "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        m = re.fullmatch(r"/orbs/([a-z0-9-]+\.gif)", urlparse(self.path).path)
+        if m and (ROOT / "web" / "orbs" / m[1]).is_file():  # animated backgrounds, kept out of git (not mine to publish)
+            body = (ROOT / "web" / "orbs" / m[1]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/gif")
+            self.send_header("Cache-Control", "max-age=86400")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self.wfile.write(body)

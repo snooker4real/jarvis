@@ -43,6 +43,9 @@
   .grow { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
   * { scrollbar-width:thin; scrollbar-color:rgba(var(--ui-rgb), .45) transparent; }
   .stage { position:sticky; top:12px; flex:none; height:calc(100vh - 190px); min-height:360px; padding:0; overflow:hidden; } /* the orb stays on screen while the side columns scroll */
+  #orbimg { position:absolute; top:46%; left:50%; height:92%; max-width:100%; aspect-ratio:1; transform:translate(-50%, -50%); object-fit:cover;
+            mask-image:radial-gradient(closest-side, #000 55%, transparent 100%); -webkit-mask-image:radial-gradient(closest-side, #000 55%, transparent 100%); mix-blend-mode:screen; pointer-events:none; } /* screen: the GIF's black becomes see-through */
+  #orbimg[hidden] { display:none; }
   #core { position:absolute; inset:0; }
   .hud { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; pointer-events:none; }
   .hud h1 { margin:0; font:700 clamp(26px, 4.6vw, 52px)/1 "Avenir Next Condensed", sans-serif; letter-spacing:.3em; padding-left:.3em;
@@ -199,6 +202,7 @@
 
     <div class="col center">
       <section class="panel stage" id="stage">
+        <img id="orbimg" alt="" hidden>
         <canvas id="core" aria-hidden="true"></canvas>
         <div class="hud"><h1>JARVIS</h1><div id="state">en veille</div><div id="vitals"></div></div>
         <div id="reply" aria-live="polite"></div>
@@ -632,19 +636,20 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 
-// Themes are data: UI colour, hologram colour, background, text, and which orb to draw (sphere of points, particle vortex, prism).
+// Themes are data: UI colour, hologram colour, background, text, and which GIF fills the stage (an animated GIF from web/orbs, else the drawn sphere of points).
 // "hud" = blue interface around a golden core, like the MCU's Jarvis.
 const THEMES = {
-  hud: { ui: [56, 214, 255], core: [255, 176, 60], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff", orb: "sphere" },
-  or: { ui: [255, 179, 71], core: [255, 176, 60], bg: [14, 8, 2], glow: [48, 28, 6], text: "#ffeccc", orb: "sphere" },
-  bleu: { ui: [56, 214, 255], core: [90, 205, 255], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff", orb: "sphere" },
-  néon: { ui: [255, 60, 200], core: [255, 230, 60], bg: [10, 3, 16], glow: [44, 10, 52], text: "#ffe3f7", orb: "sphere" },
-  aurore: { ui: [45, 230, 190], core: [255, 160, 40], third: [90, 160, 255], bg: [2, 8, 12], glow: [6, 40, 44], text: "#d8fff4", orb: "vortex" },
-  matrice: { ui: [74, 222, 128], core: [140, 255, 160], third: [40, 200, 200], bg: [1, 10, 5], glow: [4, 40, 20], text: "#d4ffe0", orb: "vortex" },
-  prisme: { ui: [170, 120, 255], core: [255, 255, 255], bg: [6, 4, 14], glow: [30, 16, 60], text: "#ece4ff", orb: "prism" },
+  hud: { ui: [56, 214, 255], core: [255, 176, 60], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff", gif: "station" },
+  or: { ui: [255, 179, 71], core: [255, 176, 60], bg: [14, 8, 2], glow: [48, 28, 6], text: "#ffeccc" },
+  bleu: { ui: [56, 214, 255], core: [90, 205, 255], bg: [3, 11, 20], glow: [10, 35, 56], text: "#d6f2ff" },
+  néon: { ui: [255, 60, 200], core: [255, 230, 60], bg: [10, 3, 16], glow: [44, 10, 52], text: "#ffe3f7", gif: "sphere" },
+  aurore: { ui: [45, 230, 190], core: [255, 160, 40], third: [90, 160, 255], bg: [2, 8, 12], glow: [6, 40, 44], text: "#d8fff4", gif: "anneau" },
+  matrice: { ui: [74, 222, 128], core: [140, 255, 160], third: [40, 200, 200], bg: [1, 10, 5], glow: [4, 40, 20], text: "#d4ffe0", gif: "bulle" },
+  prisme: { ui: [170, 120, 255], core: [255, 255, 255], bg: [6, 4, 14], glow: [30, 16, 60], text: "#ece4ff", gif: "prisme" },
+  étincelle: { ui: [255, 190, 90], core: [255, 190, 90], bg: [4, 3, 8], glow: [30, 22, 36], text: "#fff1dc", gif: "etincelle" },
 };
 let themeName = "hud";
-const themeSel = $("theme");
+const themeSel = $("theme"), orbImg = $("orbimg");
 Object.keys(THEMES).forEach((k) => themeSel.append(new Option(k, k)));
 function applyTheme(n) {
   themeName = THEMES[n] ? n : "hud";
@@ -653,6 +658,8 @@ function applyTheme(n) {
   root.setProperty("--text", T.text);
   document.querySelector('meta[name="theme-color"]').content = `rgb(${T.bg})`;
   themeSel.value = themeName;
+  orbImg.onerror = () => { orbImg.hidden = true; };  // GIF missing (web/orbs is not in git): the drawn sphere takes over
+  orbImg.hidden = !T.gif; if (T.gif) orbImg.src = `/orbs/${T.gif}.gif`;
   try { localStorage.setItem("jarvis-theme", themeName); } catch (e) { /* private mode */ }
 }
 themeSel.onchange = () => applyTheme(themeSel.value);
@@ -696,30 +703,6 @@ const rot = (p, ay, ax) => {
 };
 
 let ang = 0, last = "";
-// Particle vortex (aurore, matrice): three wobbling rings of dots, each in its own colour.
-function drawVortex(T, m, S, x0, y0, t) {
-  const time = t / 1000;
-  [T.ui, T.core, T.third || T.ui].forEach((col, j) => {
-    const R = S * [1.65, 1.1, 0.55][j], amp = S * (0.06 + 0.16 * m.glow) * (1 + j * 0.3);
-    for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 240; i++) {
-      const a = (i / 240) * 6.2832 + ang * (j % 2 ? -3 : 3);
-      const r = R + layer * 3 + Math.sin(a * (3 + j * 2) + time * (1.5 + j) + layer) * amp + Math.sin(a * 7 - time * 2) * amp * 0.4;
-      cx.fillStyle = `rgba(${col},${((0.25 + 0.5 * Math.abs(Math.sin(a * 2 + time + j))) * m.glow).toFixed(2)})`;
-      cx.fillRect(x0 + Math.cos(a) * r, y0 + Math.sin(a) * r, 1.6, 1.6);
-    }
-  });
-}
-// Prism (prisme): rainbow streaks around a dark centre.
-function drawPrism(m, S, x0, y0, t) {
-  const time = t / 1000;
-  cx.lineWidth = 1.5;
-  for (let i = 0; i < 180; i++) {
-    const a = (i / 180) * 6.2832 + ang, n = (Math.sin(a * 5 + time * 1.3) + Math.sin(a * 11 - time)) / 2;
-    const r0 = S * (0.8 + 0.1 * n * m.glow), r1 = S * (1.3 + 0.4 * n * m.glow + 0.2 * Math.abs(Math.sin(a * 3)));
-    cx.strokeStyle = `hsla(${(a * 57.3 + time * 30) % 360},90%,62%,${(0.3 * m.glow + 0.1).toFixed(2)})`;
-    cx.beginPath(); cx.moveTo(x0 + Math.cos(a) * r0, y0 + Math.sin(a) * r0); cx.lineTo(x0 + Math.cos(a) * r1, y0 + Math.sin(a) * r1); cx.stroke();
-  }
-}
 function frame(t) {
   const m = MOODS[mood()], TH = THEMES[themeName], c = TH.core;
   if (m.label !== last) { $("state").textContent = (last = m.label); }
@@ -730,9 +713,7 @@ function frame(t) {
   const g = cx.createRadialGradient(cxp, cyp, 0, cxp, cyp, S * 1.5);
   g.addColorStop(0, `rgba(${c},${0.6 * m.glow})`); g.addColorStop(0.45, `rgba(${c},${0.16 * m.glow})`); g.addColorStop(1, `rgba(${c},0)`);
   cx.fillStyle = g; cx.fillRect(0, 0, W, Hh);
-  if (TH.orb === "vortex") drawVortex(TH, m, S, cxp, cyp, t);
-  else if (TH.orb === "prism") drawPrism(m, S, cxp, cyp, t);
-  else {
+  if (!TH.gif || orbImg.hidden) {
     for (const p of sphere) {
       const q = rot(p, ang, 0.35), [x, y, f] = P(q), a = 0.25 + 0.75 * (q[2] + 1) / 2;
       cx.fillStyle = `rgba(${c},${(a * m.glow + 0.1).toFixed(2)})`;
