@@ -126,12 +126,12 @@
   .chip.on { background:var(--ui); color:#001018; }
 
   @media (max-width: 1023px) {
-    .app { padding-bottom:190px; }
+    .app { padding-bottom:250px; }
     .stage { position:relative; height:auto; min-height:340px; }
     .grow { overflow:visible; }
   }
   @media (max-width: 600px) {
-    .app { padding:8px 8px calc(150px + env(safe-area-inset-bottom)); gap:8px; }
+    .app { padding:8px 8px calc(240px + env(safe-area-inset-bottom)); gap:8px; }
     .panel { padding:10px; }
     .logo { font-size:18px; letter-spacing:.3em; } .logo small { display:none; }
     .clock { font-size:20px; } .clock small { font-size:10px; letter-spacing:.1em; }
@@ -213,9 +213,9 @@
   <nav class="dock flex gap-x-5 gap-y-3 overflow-x-auto pb-1.5 lg:flex-wrap lg:justify-center lg:overflow-visible" id="skills" aria-label="Commandes rapides"></nav>
 
   <footer class="grid items-center gap-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[5] max-lg:grid-cols-2 max-lg:gap-2 max-lg:border-t max-lg:border-[var(--line)] max-lg:bg-[var(--veil)] max-lg:p-2.5 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[1fr_auto_1fr]">
-    <form id="ask" class="flex gap-2"><input name="text" placeholder="Demande à Jarvis…" autocomplete="off" aria-label="Ta demande"><button>Envoyer</button></form>
-    <button id="mic" class="max-lg:order-first max-lg:col-span-2 lg:min-w-[380px]">Parler à Jarvis<small>Ctrl+Alt+J</small></button>
-    <button id="session" class="max-lg:w-full lg:justify-self-end">∞ Session mains libres</button>
+    <form id="ask" class="flex gap-2 max-lg:order-2 max-lg:col-span-2"><input name="text" placeholder="Demande à Jarvis…" autocomplete="off" aria-label="Ta demande"><button>Envoyer</button></form>
+    <button id="mic" class="max-lg:order-1 max-lg:col-span-2 lg:min-w-[380px]">Parler à Jarvis<small>Ctrl+Alt+J</small></button>
+    <button id="session" class="max-lg:order-3 max-lg:col-span-2 max-lg:w-full lg:justify-self-end">∞ Session mains libres</button>
   </footer>
 </div>
 
