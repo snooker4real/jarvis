@@ -92,4 +92,8 @@ for text, app in [("mets Canal+ sur la télé", "canal+"), ("démarre Plex sur l
                   ("je veux regarder Netflix", "netflix"), ("mets la chaîne Arte sur la télé", "arte"), ("va sur Spotify sur l'Apple TV", "spotify")]:
     assert media_cmd(text) == ("atv", "app", app), text
 assert media_cmd("mets le son sur la télé") is None and media_cmd("mets pause sur la télé") == ("tv", "pause", None)
+import home
+home.app_names = lambda: ["ARTE", "Crunchyroll", "App Store"]  # what the Apple TV would list
+assert media_cmd("mets Arte") == ("atv", "app", "ARTE") and media_cmd("regarde App Store") == ("atv", "app", "App Store")
+assert media_cmd("mets de la musique") is None
 print("router media ok")

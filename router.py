@@ -128,6 +128,18 @@ D_TV = re.compile(r"\bt[ée]l[ée]\w*|\btv\b", re.I)
 D_ATV = re.compile(r"\bapple ?tv\b", re.I)
 D_POD = re.compile(r"\bhome ?pod\b|\benceintes?\b|\bmusique\b", re.I)
 APPS = r"netflix|youtube|prime(?: video)?|disney\+?|spotify|plex|canal\+?|arte|crunchyroll|twitch|tf1\+?|hbo(?: max)?|molotov|france ?tv|paramount\+?|deezer"
+def installed_app(text):
+    """The longest Apple TV app name (accents and case ignored) right after a watch verb, from the cached list plus the usual ones."""
+    import home
+    t = home.norm(text)
+    m = re.search(r"\b(?:mets|met|regarde|regarder|joue|passe sur|va sur)\s+(?:l'appli(?:cation)?\s+|la chaine\s+)?(.+)$", t)
+    if not m:
+        return None
+    rest = m.group(1).strip()
+    names = sorted(home.app_names() + list(home.ATV_APPS), key=len, reverse=True)
+    return next((n for n in names if len(n) > 2 and re.match(rf"{re.escape(home.norm(n))}(?:\s|$)", rest)), None)
+
+
 APP_VERB = r"(?:lance|ouvre|d[ée]marre|mets|met|passe(?: sur)?|va sur|regarde|joue)"
 NOT_APP = re.compile(r"^(?:le\s+)?(?:son|volume|pause|lecture|muet|silence|t[ée]l[ée]\w*|tv|apple ?tv|la t[ée]l[ée]\w*)$|^\d+$", re.I)
 SHORTCUT = re.compile(r"\b(?:lance|ex[ée]cute|d[ée]clenche)\s+(?:le\s+)?raccourci\s+(.+?)[.!?\s]*$", re.I)
@@ -161,7 +173,8 @@ def media_cmd(text):
     if dev in ("tv", "atv"):
         m = re.search(rf"\b{APP_VERB}\s+(?:moi\s+)?(?:l'appli(?:cation)?\s+|la cha[iî]ne\s+)?(.+?)\s+(?:sur|dans)\s+(?:la\s+|le\s+|l'|ma\s+|mon\s+)", text, re.I)
         m = m if m and not NOT_APP.match(m.group(1).strip()) else None
-    m = m or re.search(rf"\b(?:mets|met|regarde|regarder|joue)\s+(?:l'appli(?:cation)?\s+|la cha[iî]ne\s+)?({APPS})\b", text, re.I)  # a known app with no device named is the Apple TV too
+    if not m and (name := installed_app(text)):  # any app installed on the Apple TV, named after mets / regarde / joue / passe sur
+        return ("atv", "app", name)
     if m:
         return ("atv", "app", m.group(1).strip().lower())
     short = len(text.split()) <= 4  # a bare "pause" or "suivant" is a command; "fais une pause" in a long sentence is not
