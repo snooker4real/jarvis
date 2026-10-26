@@ -1,10 +1,11 @@
 import io
+import json
 
 import numpy as np
 import soundfile as sf
 
 import ears
-from ears import utterance_end, streak, listen, QUIET, END_QUIET, MAX_SEC, RATE, FRAME, THRESHOLD, HITS
+from ears import sentences, utterance_end, streak, listen, QUIET, END_QUIET, MAX_SEC, RATE, FRAME, THRESHOLD, HITS
 
 loud, quiet = QUIET * 5, 0.0
 assert not utterance_end([quiet] * 30, started=False)  # waiting for speech: keep listening
@@ -32,4 +33,17 @@ before = [np.full(FRAME, 1234, dtype=np.int16)] * 2
 data, _ = sf.read(io.BytesIO(listen(Rec(), before)), dtype="int16")
 assert list(data[:FRAME * 2]) == [1234] * (FRAME * 2) and data[FRAME * 2] == 8000  # the pre-roll comes first
 assert len(data) == FRAME * (2 + 3 + END_QUIET)
+
+# speech goes out piece by piece: a short piece joins the next one, and the pieces play in order
+assert sentences("Il est dix-neuf heures quinze, monsieur. Vous avez deux événements aujourd'hui : un rendez-vous à quatorze heures.") == [
+    "Il est dix-neuf heures quinze, monsieur.", "Vous avez deux événements aujourd'hui : un rendez-vous à quatorze heures."]
+assert sentences("Oui. Entendu, monsieur !") == ["Oui. Entendu, monsieur !"]  # "Oui." alone is too short to be its own piece
+assert sentences("3.5 Mo reçus, monsieur.") == ["3. 5 Mo reçus, monsieur."] or len(sentences("3.5 Mo reçus, monsieur.")) == 1
+assert sentences("Rien à signaler") == ["Rien à signaler"] and sentences("") == [""]
+import base64
+played, asked = [], []
+ears.post = lambda path, body, ctype: asked.append(json.loads(body)["text"]) or {"audio": base64.b64encode(json.loads(body)["text"].encode()).decode()}
+ears.play = lambda wav: played.append(wav)
+ears.speak("Première phrase assez longue pour rester seule. Deuxième phrase tout aussi longue que la première.")
+assert asked == ["Première phrase assez longue pour rester seule.", "Deuxième phrase tout aussi longue que la première."] and played == [t.encode() for t in asked]
 print("ears ok")

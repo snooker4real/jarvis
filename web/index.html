@@ -205,7 +205,7 @@
   <header class="grid grid-cols-1 items-center gap-3 text-center lg:grid-cols-[1fr_auto_1fr] lg:text-left">
     <div class="logo"><img src="/logo.svg" width="42" height="42" alt=""><span>J.A.R.V.I.S<small>Just A Rather Very Intelligent System</small></span></div>
     <div class="clock" aria-label="Date et heure"><span id="time">--:--:--</span><small id="date"></small></div>
-    <div class="right flex flex-wrap items-center justify-center gap-1.5 lg:justify-end lg:gap-2.5"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><select class="chip" id="theme" title="Thème" aria-label="Thème"></select></div>
+    <div class="right flex flex-wrap items-center justify-center gap-1.5 lg:justify-end lg:gap-2.5"><span id="engine"></span><span id="online" class="off">hors ligne</span><button class="chip" id="silent" title="Mode silencieux (réunion)" aria-pressed="false">voix</button><select class="chip" id="voicepick" title="Voix de Jarvis" aria-label="Voix de Jarvis"></select><select class="chip" id="theme" title="Thème" aria-label="Thème"></select></div>
   </header>
 
   <div class="days" id="days" aria-hidden="true"></div>
@@ -388,7 +388,22 @@ function play(b64) {
     player.play().catch((e) => viaWebAudio(e.name));
   });
 }
-function interrupt() { current?.stop(); }
+let epoch = 0; // a new interrupt() cancels the sentences still to come
+function interrupt() { epoch++; current?.stop(); }
+// Sentence by sentence: the first one plays while the next is being synthesised, so the voice starts after one sentence, not after the whole answer.
+const sentences = (t) => (t.match(/[^.!?…]+[.!?…]*\s*/g) || [t]).map((s) => s.trim()).filter(Boolean).reduce((out, s) => (out.length && out[out.length - 1].length < 30 ? (out[out.length - 1] += " " + s) : out.push(s), out), []);
+function speech(text) {  // the first request leaves now; the runner plays the pieces in order
+  const parts = sentences(text), req = (i) => post("/api/tts", JSON.stringify({ text: parts[i] })), mine = epoch;
+  let next = req(0);
+  return async () => {
+    for (let i = 0; i < parts.length; i++) {
+      const v = await next;
+      next = i + 1 < parts.length ? req(i + 1) : null;
+      if (mine !== epoch) return;
+      if (v?.audio) await play(v.audio);
+    }
+  };
+}
 
 // Meeting mode lives on the server (every device obeys it); the chip only shows it.
 let silent = false;
@@ -411,11 +426,10 @@ async function answer(res, spoken = false) {
   awakeUntil = Date.now() + 25000;
   if (res.ui === "silent" || res.ui === "voice") setSilent(res.ui === "silent");
   if (res.ui === "clear") { closeViewer(); $("reply").textContent = res.say; }
-  const voice = spoken && !silent && res.say ? post("/api/tts", JSON.stringify({ text: res.say })) : null; // synthesis runs while the page updates
+  const voice = spoken && !silent && res.say ? speech(res.say) : null; // synthesis runs while the page updates
   if (res.open) await refresh(true).then(() => show(res.open));
   else refresh();
-  const v = voice && (await voice);
-  if (v?.audio) await play(v.audio);
+  if (voice) await voice();
   if (res.ui === "end") stopSession();
 }
 
@@ -603,6 +617,14 @@ async function links() {
   box.replaceChildren(...rows, el("div", "ph", "Journaux de Jarvis"), ...s.logs.map((l) => row(l.name, null, l.id)));
 }
 links();
+
+// Jarvis's voice (voices.py): the same on every device. Picking one makes it say hello with it.
+const pick = $("voicepick");
+get("/api/voices").then((s) => {
+  pick.replaceChildren(...s.voices.map((v) => { const o = el("option", null, v.name); o.value = v.id; return o; }));
+  pick.value = s.current;
+}).catch(() => { pick.hidden = true; });
+pick.onchange = async () => { await post("/api/voices", JSON.stringify({ voice: pick.value })); if (!silent) speech("Bonjour, monsieur.")(); };
 
 const vit = { cpu: null, ram: null, disk: null }, hist = { cpu: [], ram: [], down: [], up: [] };
 // The graphs show the last hour, one point a minute from the history database, so they are full as soon as the page opens;

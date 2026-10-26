@@ -235,6 +235,22 @@ assert st == 200 and b"RRRR" not in body and b'"a1"' in body
 assert json.loads(call("GET", "/api/jobs/a1", local, full=True)[1]) == {"output": "R" * 4000} and call("GET", "/api/jobs/zz", local) == 404
 server.jobs.clear()
 
+# the voice picker: the list, a choice kept, an unknown name refused; speech follows the choice (a Mac voice is not Kokoro)
+server.voices.listing = lambda: [{"id": "kokoro", "name": "Siwis"}, {"id": "say:Thomas", "name": "Thomas"}]
+chosen = []
+server.voices.choose = lambda v: chosen.append(v) if v in ("kokoro", "say:Thomas") else (_ for _ in ()).throw(ValueError("unknown voice"))
+server.voices.current = lambda: chosen[-1] if chosen else "kokoro"
+assert json.loads(call("GET", "/api/voices", local, full=True)[1])["current"] == "kokoro" and rcall("GET", "/api/voices", "phone.test") == 403
+assert call("POST", "/api/voices", local, "1", '{"voice": "say:Thomas"}') == 200 and chosen == ["say:Thomas"]
+assert call("POST", "/api/voices", local, "1", '{"voice": "say:Alex"}') == 400 and call("POST", "/api/voices", local, "1", "{}") == 400 and chosen == ["say:Thomas"]
+assert call("POST", "/api/voices", local, None, '{"voice": "kokoro"}') == 403 and rcall("POST", "/api/voices", "phone.test", "1", '{"voice": "kokoro"}') == 403
+server.voices.say_wav = lambda text, name: f"mac:{name}:{text}".encode()
+real_voice = server.voice
+server.voice = lambda: type("K", (), {"speak": staticmethod(lambda t: f"kokoro:{t}".encode())})
+assert server.speak("Bonjour") == b"mac:Thomas:Bonjour"
+chosen.append("kokoro"); assert server.speak("Bonjour") == b"kokoro:Bonjour"
+server.voice = real_voice
+
 # a query string does not make a known route unknown
 assert call("GET", "/api/status?x=1", local) == 200
 

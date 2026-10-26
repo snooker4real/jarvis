@@ -122,5 +122,17 @@ assert "get(\"/api/links\")" in html and "get(\"/api/logs/\" + id)" in html and 
 
 # cancelling a prospect asks first, tells why it failed, and a signed client has no such button
 assert "if (!confirm(" in html and 'statut: "annulé"' in html and "Annulation impossible, rien n'est supprimé" in html and 'c.statut !== "signé"' in html
+# the voice speaks sentence by sentence (the first one plays while the next is synthesised), a new interrupt() cancels the rest, and the picker lists the voices
+src = re.search(r"const sentences = [^\n]*\n", html).group(0)
+r = subprocess.run(["node", "-e", src + """
+const assert = require("assert");
+assert.deepStrictEqual(sentences("Il est dix-neuf heures quinze, monsieur. Vous avez deux événements aujourd'hui."), ["Il est dix-neuf heures quinze, monsieur.", "Vous avez deux événements aujourd'hui."]);
+assert.deepStrictEqual(sentences("Oui. Entendu, monsieur !"), ["Oui. Entendu, monsieur !"]);   // a short piece joins the next
+assert.deepStrictEqual(sentences("Rien à signaler"), ["Rien à signaler"]);
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+assert "(?<=" not in html  # no look-behind: it is a syntax error on older iPhones and would stop the whole script
+assert "if (mine !== epoch) return;" in html and 'get("/api/voices")' in html and 'post("/api/voices"' in html and 'id="voicepick"' in html
+assert html.count('post("/api/tts"') == 1  # one speech path: the sentence runner
 assert "Annulés, pas de vrais restaurants" in html
 print("web ok")

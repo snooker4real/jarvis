@@ -27,6 +27,7 @@ import quick
 import restaus
 import router
 import sysinfo
+import voices
 
 ROOT = Path(__file__).parent.parent  # src/ sits one level under the project root
 VAULT = Path(os.environ.get("JARVIS_VAULT", Path.home() / "Documents" / "Jarvis Vault"))
@@ -387,6 +388,12 @@ def route(text, strict=False):
     return {"tier": 3, "p": r["p"], "say": say, "job": start_job(text[:60], context() + text)}
 
 
+def speak(text):
+    """WAV bytes in the chosen voice (Kokoro: about a quarter of the speech's length; a macOS voice: 0.6 to 1.5 s for a short sentence)."""
+    who = voices.current()
+    return voices.say_wav(text, who[4:]) if who.startswith("say:") else voice().speak(text)
+
+
 def voice():
     global _voice
     if _voice is None:
@@ -462,6 +469,8 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.fullmatch(r"/api/jobs/(\w+)", path):  # the report of one job: the list leaves the text out, it is polled every 3 s
             job = jobs.get(m[1])
             return self.send_json({"output": job["output"]} if job else {"error": "no such job"}, 200 if job else 404)
+        if path == "/api/voices":
+            return self.send_json({"voices": voices.listing(), "current": voices.current()})
         if path == "/api/links":
             return self.send_json(links.listing())
         if m := re.fullmatch(r"/api/logs/([\w-]+)(?:/(\d+))?", path):  # the end of a Jarvis log or of a linked Azure service
@@ -492,7 +501,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "bad body size"}, 413)
         body = self.rfile.read(size)
         try:
-            if self.path.startswith("/api/voice"):
+            if urlparse(self.path).path == "/api/voice":  # not startswith: /api/voices is the voice picker
                 text = voice().transcribe(body)
                 if not text:
                     return self.send_json({"text": "", "say": "Je n'ai rien entendu."})
@@ -509,7 +518,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"text": text, **handle_text(request, q.get("strict") == ["1"])})
             if self.path == "/api/tts":  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
                 say = json.loads(body or b"{}").get("text", "")[:400]
-                return self.send_json({"audio": base64.b64encode(voice().speak(say)).decode()} if say and not silent else {})
+                return self.send_json({"audio": base64.b64encode(speak(say)).decode()} if say and not silent else {})
+            if self.path == "/api/voices":  # the voice picker: only a name from the list
+                try:
+                    voices.choose(json.loads(body or b"{}").get("voice"))
+                except ValueError:
+                    return self.send_json({"error": "unknown voice"}, 400)
+                return self.send_json({"voices": voices.listing(), "current": voices.current()})
             if self.path == "/api/silent":
                 silent = bool(json.loads(body or b"{}").get("on"))
                 return self.send_json({"silent": silent})
@@ -556,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
                 job["announced"] = True  # before speaking: two devices polling must not both announce
                 say = summary(job)
                 try:
-                    audio = {} if silent else {"audio": base64.b64encode(voice().speak(say)).decode()}
+                    audio = {} if silent else {"audio": base64.b64encode(speak(say)).decode()}
                 except Exception:
                     job["announced"] = False  # the voice failed: let the next poll try again instead of losing the announcement
                     raise
