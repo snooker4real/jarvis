@@ -2,12 +2,15 @@
 
 Nothing leaves the Mac. Needs server.py running; the server does the transcription, routing and speech.
 """
+import base64
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 
 import numpy as np
@@ -19,7 +22,7 @@ THRESHOLD = 0.6  # the model also fires on TV and conversation: a higher score, 
 HITS = 2
 PREROLL = 19  # ~1.5 s of audio kept from before the detection, so the server's Whisper can check that "Jarvis" was really said
 QUIET = 0.01  # RMS under this counts as silence
-END_QUIET, MAX_SEC = 12, 10  # stop after ~1 s of silence, or 10 s
+END_QUIET, MAX_SEC = 10, 10  # stop after ~0.8 s of silence, or 10 s
 
 
 def utterance_end(levels, started):
@@ -37,6 +40,29 @@ def streak(count, score):
 def post(path, body, ctype):
     req = urllib.request.Request(API + path, body, {"Content-Type": ctype, "X-Jarvis": "1"})
     return json.load(urllib.request.urlopen(req, timeout=120))
+
+
+def sentences(text):
+    """Pieces to speak one after the other (a short one joins the next): the first plays while the others are still being synthesised."""
+    out = []
+    for s in (p.strip() for p in re.findall(r"[^.!?…]+[.!?…]*\s*", text)):
+        if not s:
+            continue
+        if out and len(out[-1]) < 30:
+            out[-1] += " " + s
+        else:
+            out.append(s)
+    return out or [text]
+
+
+def speak(text):
+    def tts(piece):
+        audio = post("/api/tts", json.dumps({"text": piece}).encode(), "application/json").get("audio")
+        return audio and base64.b64decode(audio)
+    with ThreadPoolExecutor(1) as ex:  # one worker synthesises the pieces in order while this thread plays them
+        for f in [ex.submit(tts, piece) for piece in sentences(text)]:
+            if wav := f.result():
+                play(wav)
 
 
 def play(wav):
@@ -89,10 +115,8 @@ def main():
                 continue
             say = res.get("say")
             print("You:", res.get("text"), "| Jarvis:", say, flush=True)
-            audio = say and post("/api/tts", json.dumps({"text": say}).encode(), "application/json").get("audio")
-            if audio:
-                import base64
-                play(base64.b64decode(audio))
+            if say:
+                speak(say)
         except Exception as e:  # server restarting or busy: stay alive
             print("error:", e, flush=True)
         oww.reset(); recent.clear()

@@ -89,6 +89,7 @@ docs/             README screenshots
 | `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
 | `src/network.py` | Devices on the local network (ping sweep, reverse DNS) |
 | `src/links.py` | Useful links, Azure service logs and Jarvis's own logs for the dashboard |
+| `src/voices.py` | The voice choice: Kokoro's French voice or a French macOS voice, kept in `~/.jarvis-voice` |
 | `src/journal.py` | A month of history in Postgres (TimescaleDB when installed) |
 | `src/sysinfo.py` | Live Mac vitals |
 | `web/index.html` | The HUD (canvas hologram, SVG gauges, markdown, charts, themes) |
@@ -224,6 +225,10 @@ brew trust timescale/tap && brew install timescale/tap/timescaledb   # optional:
 ```
 
 The history holds private text (reports, requests): keep the database private to your user. `scripts/backup-db.sh` (run at 03:15 by the `com.jarvis.backup` service that `install-services.sh` writes) dumps it to `~/Backups/jarvis/jarvis-<date>.dump`, owner-only, and keeps 7 days. Restore into an empty database with `createdb jarvis_back && psql -d jarvis_back -c "CREATE EXTENSION timescaledb" -c "SELECT timescaledb_pre_restore()" && pg_restore -d jarvis_back <dump>; psql -d jarvis_back -c "SELECT timescaledb_post_restore()"` (the two calls are only for the TimescaleDB case). If Postgres is down Jarvis keeps working and retries every 30 seconds. `JARVIS_PG` overrides the connection string.
+
+## Voice
+
+Jarvis speaks with Kokoro's French voice (Siwis) by default. The selector in the dashboard header lists the French voices your Mac has (`say -v ?`: Thomas, Amélie, Jacques, Eddy...) next to it; the choice is kept in `~/.jarvis-voice` (`JARVIS_VOICE_FILE` overrides) and every device and the always-on mic use it. Kokoro has only one French voice: its English voices read French with an accent, so they are not offered. Answers are spoken sentence by sentence: the first plays while the next ones are synthesised, so the voice starts after about one sentence. The mic stops listening after about 0.8 s of silence (`END_QUIET` in `src/ears.py`; raise it if it cuts you off).
 
 ## Links and logs
 
