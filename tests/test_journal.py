@@ -1,6 +1,7 @@
 """Needs a running Postgres (the tests create and drop their own `jarvis_test` database); without one the file says so and passes nothing."""
 import subprocess
 import sys
+import time
 
 import psycopg
 
@@ -16,7 +17,7 @@ import journal
 
 journal.DSN = "dbname=jarvis_test connect_timeout=2"
 DAY = 86400
-clock = [10_000_000.0]
+clock = [time.time() - 29.5 * DAY]  # near the real date: with TimescaleDB a clock in 1970 gets its rows dropped by the retention policy mid-test
 journal.now = lambda: clock[0]
 
 try:

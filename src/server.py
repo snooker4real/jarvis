@@ -605,6 +605,8 @@ if __name__ == "__main__":
     threading.Thread(target=sysinfo.sample_loop, daemon=True).start()
     jobs.update({j["id"]: j for j in journal.load_jobs(MAX_JOBS)})  # the panel after a restart
     network.on_scan = journal.scan
+    security.on_alert = lambda text: journal.action("security", text)
+    threading.Thread(target=security.watch_loop, daemon=True).start()  # a notification when a port, a startup agent or the firewall state changes
     threading.Thread(target=journal.loop, args=(sysinfo.latest,), daemon=True).start()  # vitals every minute, anything older than a month deleted
     threading.Thread(target=network.scan_loop, daemon=True).start()  # a scan now, then one every 45 minutes
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow
