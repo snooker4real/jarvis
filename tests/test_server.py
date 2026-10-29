@@ -163,6 +163,12 @@ server.network.scan = lambda force=False: {**GOOD, "devices": [], "error": "no r
 assert "n'arrive pas à lire le réseau" in server.route("quels appareils sont sur le réseau")["say"]
 server.network.scan = lambda force=False: asked.append(force) or GOOD
 
+# the security check is spoken in tier 1, "maintenant" forces a fresh one
+fresh = []
+server.security.check = lambda force=False: fresh.append(force) or {"firewall": False, "exposed": [], "leaks": [], "agents": []}
+assert "pare-feu est désactivé" in server.route("fais un check sécurité")["say"] and fresh == [False]
+server.route("fais un check sécurité maintenant"); assert fresh[-1] is True
+
 server.REMOTE_HOST, server.TOKEN = "phone.test", "s3cret"
 httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)  # the local port
 rhttpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.RemoteHandler)  # the port `tailscale serve` points to
@@ -191,6 +197,8 @@ assert rcall("GET", "/api/status", "phone.test", "é") == 403  # a non-ASCII key
 assert rcall("GET", "/api/network", "phone.test") == 403 and rcall("GET", "/api/history", "phone.test") == 403  # your devices and your history need the token from outside
 server.journal.summary = lambda: {"keep_days": 30}
 assert call("GET", "/api/network", local) == 200 and call("GET", "/api/history", local) == 200
+assert rcall("GET", "/api/security", "phone.test") == 403 and call("GET", "/api/security", local) == 200  # the ports open on your Mac need the token from outside
+assert call("POST", "/api/security", local, None, "{}") == 403 and call("POST", "/api/security", local, "1", "{}") == 200 and fresh[-1] is True
 assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
 assert rcall("GET", "/api/status", "phone.test", "s3cret") == 200 and rcall("GET", "/?token=s3cret", "phone.test") == 200  # the page itself is public
 for public in ("/", "/tailwind.css", "/logo.svg", "/fonts/Jura-Medium.ttf"):

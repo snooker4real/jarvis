@@ -23,6 +23,7 @@ import home
 import hue
 import icloud
 import network
+import security
 import quick
 import restaus
 import router
@@ -332,6 +333,8 @@ def route(text, strict=False):
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
+    if router.security_cmd(text):
+        return {"tier": 1, "say": security.spoken(security.check(force="maintenant" in text.lower()))}
     if nc := router.network_cmd(text):
         return {"tier": 1, "say": network_say(nc)}
     if mc := router.media_cmd(text):  # before the lights: "lance le raccourci Mode lecture" is a shortcut, not a lamp scene
@@ -483,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_json(journal.recent(m[1], m[2] or 100))
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/network": network.scan, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
+                  "/api/lights": hue.status, "/api/network": network.scan, "/api/security": security.check, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
                   "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(list(jobs.values()), key=lambda j: -j["started"])]}
         if path in routes:
             return self.send_json(routes[path]())
@@ -537,6 +540,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/security":  # the "Vérifier maintenant" button
+                return self.send_json(security.check(force=True))
             if self.path == "/api/network":  # the "Scanner" button
                 return self.send_json(network.scan(force=True))
             if self.path == "/api/home":

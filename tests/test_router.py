@@ -118,4 +118,10 @@ assert network_cmd("quels sont tous les appareils connectés sur le réseau de l
 assert network_cmd("scanne le réseau s'il te plaît pour voir qui est connecté maintenant") == ("scan",)
 for other in ["éteins la télé", "mets le son sur la télé", "lance Netflix sur la télé", "allume le salon", "ouvre Discord", "fais-moi un brief", "quel est mon tip du jour", "je suis connecté à Obsidian"]:
     assert network_cmd(other) is None, other
+# security check of the Mac: asked by its words, never by writing work or a bare "sécurité"
+from router import security_cmd
+for ok in ("fais un check sécurité du mac", "le pare-feu est activé ?", "quels ports sont ouverts", "lance un audit de sécurité", "vérifie la sécurité de mon ordi"):
+    assert security_cmd(ok) is True, ok
+for other in ("écris un article sur la sécurité informatique", "rédige un audit de sécurité pour mon client", "ouvre la sécurité sociale", "éteins la télé", "quels appareils sont sur le réseau"):
+    assert security_cmd(other) is None, other
 print("router media ok")

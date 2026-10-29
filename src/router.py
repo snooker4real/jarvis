@@ -101,6 +101,17 @@ def network_cmd(text):
     return ("list",) if NETWORK.search(text) else None
 
 
+# Security check of the Mac (security.py): True | None. "écris un article sur la sécurité" is real work, not a check.
+SECURITY = re.compile(r"\bpare-?feu\b|\bfirewall\b|\bports? (?:sont |est )?ouverts?\b|\b(?:check|contr[ôo]le|v[ée]rifi\w*|audit\w*|scan\w*|analyse\w*|bilan)\b.*\bs[ée]curit[ée]\b", re.I)
+
+
+WRITING_ONLY = re.compile(r"\W*(?:écris|ecris|rédige|redige|prépare|prepare|génère|genere|crée|cree|résume|resume)\b", re.I)  # not "fais": "fais un check" is the request
+
+
+def security_cmd(text):
+    return bool(SECURITY.search(text)) and not WRITING_ONLY.match(text) or None
+
+
 # Hue lights (hue.py): ("off",) | ("on",) | ("scene", key) | ("level", pct | "+" | "-") | None
 LIGHT = re.compile(r"\blumi[èe]res?\b|\blampes?\b|\b[ée]clairage\b|\bampoules?\b|\bsalon\b|\bcuisine\b|\bchambre\b|\btoilettes?\b", re.I)
 SCENE_WORDS = [  # keys match hue.SCENES
