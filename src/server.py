@@ -44,7 +44,7 @@ TOKEN_FILE = Path(os.environ.get("JARVIS_TOKEN_FILE", Path.home() / ".jarvis-tok
 
 def load_token():
     """Secret for requests that come in through the remote name (phone, tailnet). Local requests do not need it."""
-    if not TOKEN_FILE.exists():
+    if not TOKEN_FILE.exists() or not TOKEN_FILE.read_text().strip():  # an empty file (a crash between create and write) would let a request with no token in
         TOKEN_FILE.touch(mode=0o600)
         TOKEN_FILE.write_text(secrets.token_hex(24))
     return TOKEN_FILE.read_text().strip()

@@ -169,6 +169,12 @@ server.security.check = lambda force=False: fresh.append(force) or {"firewall": 
 assert "pare-feu est désactivé" in server.route("fais un check sécurité")["say"] and fresh == [False]
 server.route("fais un check sécurité maintenant"); assert fresh[-1] is True
 
+# an empty token file (crash between create and write) is replaced, never used: "" would match a request with no token
+import tempfile
+from pathlib import Path
+server.TOKEN_FILE = Path(tempfile.mkdtemp()) / "tok"; server.TOKEN_FILE.write_text("")
+assert len(server.load_token()) == 48 and server.load_token() == server.TOKEN_FILE.read_text()
+
 server.REMOTE_HOST, server.TOKEN = "phone.test", "s3cret"
 httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)  # the local port
 rhttpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.RemoteHandler)  # the port `tailscale serve` points to

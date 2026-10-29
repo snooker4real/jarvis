@@ -16,9 +16,10 @@ AGENTS = Path.home() / "Library" / "LaunchAgents"
 FIREWALL = "/usr/libexec/ApplicationFirewall/socketfilterfw"
 OSQUERY = shutil.which("osqueryi") or "/usr/local/bin/osqueryi"
 GITLEAKS = shutil.which("gitleaks") or "/opt/homebrew/bin/gitleaks"
-SYSTEM = {"ControlCenter", "rapportd", "sharingd", "identityservicesd"}  # macOS's own listeners (AirPlay receiver, Handoff): not worth a warning
+SYSTEM_PATHS = ("/System/", "/usr/libexec/")  # macOS's own listeners (AirPlay receiver, Handoff): not worth a warning. By path: a name is free to choose
+MIN_GAP = 10  # a forced check at most once every 10 s: osquery and gitleaks each time are not free
 TTL = 10 * 60  # a check takes about a second; the dashboard and the voice share the last result
-LISTEN = ("select distinct p.name as name, l.port as port from listening_ports l join processes p using(pid) "
+LISTEN = ("select distinct p.name as name, p.path as path, l.port as port from listening_ports l join processes p using(pid) "
           "where l.protocol = 6 and l.port > 0 and l.address not in ('127.0.0.1', '::1') order by l.port")
 
 _cache = {"t": 0.0, "data": None}
@@ -36,7 +37,7 @@ def firewall():
 
 def exposed():
     """Programs listening on all interfaces (not only on this Mac), as [{name, port}], macOS's own left out."""
-    return [{"name": r["name"], "port": int(r["port"])} for r in json.loads(sh(OSQUERY, "--json", LISTEN)) if r["name"] not in SYSTEM]
+    return [{"name": r["name"], "port": int(r["port"])} for r in json.loads(sh(OSQUERY, "--json", LISTEN)) if not r["path"].startswith(SYSTEM_PATHS)]
 
 
 def leaks():
@@ -57,7 +58,8 @@ def attempt(fn):
 
 def check(force=False):
     with _lock:
-        if force or not _cache["data"] or now() - _cache["t"] > TTL:
+        age = now() - _cache["t"]
+        if not _cache["data"] or age > (MIN_GAP if force else TTL):
             _cache.update(t=now(), data={"checked": now(), "firewall": attempt(firewall), "exposed": attempt(exposed), "leaks": attempt(leaks), "agents": attempt(agents)})
         return _cache["data"]
 
