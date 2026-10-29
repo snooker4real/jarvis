@@ -85,6 +85,9 @@ assert c["T"] == "abc" and c["calls"] == []  # not remembered: the address keeps
 assert 'id="net"' in html and "devices(); setInterval(devices, 120000);" in html
 assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html and html.count("/api/network") == 2
 assert 'button.onclick = () => devices(true)' in html
+# the security panel: asked at load and every 5 minutes, the button posts a fresh check; the list of macOS's own listeners lives only in security.py
+assert "security(); setInterval(security, 300000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
+assert "SYSTEM_LISTENERS" not in html
 
 # the graphs are filled from the history database before the first live sample: run the real addLive() with stubs
 src = re.search(r"let histMinute = null, live = null;\nfunction addLive\(\) \{.*?\n\}\n", html, re.S).group(0)

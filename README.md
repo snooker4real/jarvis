@@ -34,6 +34,7 @@ Pick one from the chip in the header; the choice is remembered per device.
 - **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
 - **Reads your day.** Gmail and Google Calendar through connectors; iCloud Mail and Calendar through AppleScript and a small read-only EventKit binary.
 - **Knows what is on your network.** The dashboard lists every device on the local network with its address (a panel that refreshes by itself, a button for a fresh scan), and Jarvis answers *"quels appareils sont sur le réseau ?"* or *"quelle est l'IP de la télé ?"*. The network is scanned every 45 minutes.
+- **Checks the Mac's security.** *"Fais un check sécurité"* or *"le pare-feu est activé ?"*: firewall, programs open to the network, secrets in Jarvis's git history, and a **Sécurité** panel on the dashboard. Read-only, no sudo.
 - **Shows live vitals.** CPU, RAM, disk and network sampled every 2 s and drawn as gauges, sparklines and rings around the hologram.
 - **Speaks back.** When a job finishes, Jarvis summarises it out loud, with a measured 90 % courtesy / 8 % irony / 2 % barb.
 - **Lives in two places.** A web dashboard, and the same dashboard inside Obsidian (desktop and iPhone) through a plugin.
@@ -87,6 +88,7 @@ docs/             README screenshots
 | `src/hue.py` | Philips Hue lights |
 | `src/icloud.py`, `native/agenda.swift` | iCloud Mail and Calendar collectors |
 | `src/github.py`, `src/restaus.py` | Coding activity from `gh`; optional prospecting repo |
+| `src/security.py` | Security check (macOS firewall, osquery ports, gitleaks history) |
 | `src/network.py` | Devices on the local network (ping sweep, reverse DNS) |
 | `src/links.py` | Useful links, Azure service logs and Jarvis's own logs for the dashboard |
 | `src/voices.py` | The voice choice: Kokoro's French voice or a French macOS voice, kept in `~/.jarvis-voice` |
@@ -204,6 +206,10 @@ Jarvis drives the Hue bridge over your LAN (no cloud). Pair once: press the brid
 HomeKit has no API for scripts (Apple reserves it for signed apps with the HomeKit entitlement). What only HomeKit knows, such as the Aqara camera or home scenes, is reached through Shortcuts: build a shortcut with "Contrôler la maison", then say "lance le raccourci <nom>". Add its name to `"shortcuts"` in `~/.jarvis-home.json` to get a button on the dashboard.
 
 Pairing, once: run `.venv/bin/python src/pair_home.py tv` a first time to create `~/.jarvis-home.json` with placeholder addresses, put your device addresses in it, then `.venv/bin/python src/pair_home.py tv` (accept "Jarvis" on the TV screen) and `.venv/bin/python src/pair_home.py atv` (type the two PINs the Apple TV shows). The HomePod needs none. Settings and credentials live in `~/.jarvis-home.json` (readable by you only).
+
+## Security check
+
+`security.py` runs three read-only checks with the Homebrew tools (`brew install osquery gitleaks`): the application firewall (`socketfilterfw`), the TCP ports any program opens to the network rather than only to this Mac (osquery; macOS's own AirPlay and Handoff listeners are left out), and every commit of this repository (gitleaks, secrets redacted). The launch agents that start by themselves are listed for you to read. Jarvis speaks only what needs attention, and says what it could not check. The result is kept ten minutes; *"… maintenant"* or the **Vérifier maintenant** button runs it again. Wireshark, Lynis (needs sudo), YARA (needs rules) and Wazuh/Zeek are not wired in.
 
 ## Devices on the network
 
