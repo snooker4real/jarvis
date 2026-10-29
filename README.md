@@ -34,7 +34,7 @@ Pick one from the chip in the header; the choice is remembered per device.
 - **Controls the Mac.** "Ouvre Discord", "ouvre le fichier HTML", "efface l'écran", "fin de session".
 - **Reads your day.** Gmail and Google Calendar through connectors; iCloud Mail and Calendar through AppleScript and a small read-only EventKit binary.
 - **Knows what is on your network.** The dashboard lists every device on the local network with its address (a panel that refreshes by itself, a button for a fresh scan), and Jarvis answers *"quels appareils sont sur le réseau ?"* or *"quelle est l'IP de la télé ?"*. The network is scanned every 45 minutes.
-- **Checks the Mac's security.** *"Fais un check sécurité"* or *"le pare-feu est activé ?"*: firewall, programs open to the network, secrets in Jarvis's git history, and a **Sécurité** panel on the dashboard. Read-only, no sudo.
+- **Checks the Mac's security.** *"Fais un check sécurité"* or *"le pare-feu est activé ?"*: firewall, programs open to the network, secrets in Jarvis's git history, and a **Sécurité** panel on the dashboard. Read-only, no sudo. A macOS notification (and a line in the history) also appears within 5 minutes when a port, a startup agent or the firewall state is new.
 - **Shows live vitals.** CPU, RAM, disk and network sampled every 2 s and drawn as gauges, sparklines and rings around the hologram.
 - **Speaks back.** When a job finishes, Jarvis summarises it out loud, with a measured 90 % courtesy / 8 % irony / 2 % barb.
 - **Lives in two places.** A web dashboard, and the same dashboard inside Obsidian (desktop and iPhone) through a plugin.
@@ -209,7 +209,7 @@ Pairing, once: run `.venv/bin/python src/pair_home.py tv` a first time to create
 
 ## Security check
 
-`security.py` runs three read-only checks with the Homebrew tools (`brew install osquery gitleaks`): the application firewall (`socketfilterfw`), the TCP ports any program opens to the network rather than only to this Mac (osquery; macOS's own AirPlay and Handoff listeners are left out), and every commit of this repository (gitleaks, secrets redacted). The launch agents that start by themselves are listed for you to read. Jarvis speaks only what needs attention, and says what it could not check. The result is kept ten minutes; *"… maintenant"* or the **Vérifier maintenant** button runs it again. Wireshark, Lynis (needs sudo), YARA (needs rules) and Wazuh/Zeek are not wired in.
+`security.py` runs three read-only checks with the Homebrew tools (`brew install osquery gitleaks`): the application firewall (`socketfilterfw`), the TCP ports any program opens to the network rather than only to this Mac (osquery; macOS's own AirPlay and Handoff listeners are left out), and every commit of this repository (gitleaks, secrets redacted). The launch agents that start by themselves are listed for you to read. Jarvis speaks only what needs attention, and says what it could not check. Every 5 minutes it also compares with the previous pass (`~/.jarvis-security.json`): the first pass only records, then each new open port, startup agent, changed watched file (the phone token, `authorized_keys`, `.zshrc`, `.zprofile`, `/etc/hosts`, every LaunchAgent plist: a SHA-256 of each) or a firewall switched off is notified once. The result is kept ten minutes; *"… maintenant"* or the **Vérifier maintenant** button runs it again. Wireshark, Lynis (needs sudo), YARA (needs rules) and Wazuh/Zeek are not wired in.
 
 ## Devices on the network
 
