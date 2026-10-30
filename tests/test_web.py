@@ -88,6 +88,11 @@ assert 'button.onclick = () => devices(true)' in html
 # the security panel: asked at load and every 5 minutes, the button posts a fresh check; the list of macOS's own listeners lives only in security.py
 assert "security(); setInterval(security, 300000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
+# writing in the air: the hand tracker is a pinned version, the camera is opened only by the button and every track stops with it
+assert "@mediapipe/tasks-vision@0.10.14" in html and html.count("getUserMedia({ video") == 1 and '$("air-on").onclick = airToggle;' in html
+assert "stream.getTracks().forEach((t) => t.stop())" in html and html.count("/api/letter") == 1
+# the pen is the trained gesture "Pointing_Up", nothing else: a hand-made rule on joint positions took a fist for a raised finger
+assert 'pen = res.gestures[0]?.[0]?.categoryName === "Pointing_Up"' in html and "fingerOut" not in html
 
 # the graphs are filled from the history database before the first live sample: run the real addLive() with stubs
 src = re.search(r"let histMinute = null, live = null;\nfunction addLive\(\) \{.*?\n\}\n", html, re.S).group(0)

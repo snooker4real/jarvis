@@ -108,6 +108,19 @@ def ask_quick(prompt):
     return quick_worker.ask(prompt)
 
 
+LETTER = ("Une seule lettre ou un seul chiffre est tracé en blanc sur cette image, écrit au doigt devant une caméra. "
+          "Réponds uniquement par ce caractère, en majuscule, ou par ? s'il est illisible.")
+
+
+def read_letter(png):
+    """The character a finger wrote in the air (the dashboard sends the drawn path as a PNG), or "?"."""
+    if ENGINE == "codex":  # shortcut: `codex exec` takes text only; a letter needs the Haiku process
+        return "?"
+    answer = ask_quick([{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}},
+                        {"type": "text", "text": LETTER}]).strip()
+    return answer.upper() if len(answer) == 1 and answer.isalnum() else "?"
+
+
 def skill_prompt(skill, request=""):
     if ENGINE == "codex":
         return f"Suis les instructions de .claude/skills/{skill}/SKILL.md. Demande : {request}".strip()
@@ -540,6 +553,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt:
                     return self.send_json({"error": "skill or prompt required"}, 400)
                 return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+            if self.path == "/api/letter":  # writing in the air: one letter drawn by the fingertip
+                try:
+                    png = base64.b64decode(data.get("png") or "", validate=True)
+                except (ValueError, TypeError):
+                    png = b""
+                if not png.startswith(b"\x89PNG"):
+                    return self.send_json({"error": "png required"}, 400)
+                return self.send_json({"letter": read_letter(png)})
             if self.path == "/api/security":  # the "Vérifier maintenant" button
                 return self.send_json(security.check(force=True))
             if self.path == "/api/network":  # the "Scanner" button

@@ -206,6 +206,21 @@ assert call("GET", "/api/network", local) == 200 and call("GET", "/api/history",
 assert rcall("GET", "/api/security", "phone.test") == 403 and call("GET", "/api/security", local) == 200  # the ports open on your Mac need the token from outside
 assert call("POST", "/api/security", local, None, "{}") == 403 and call("POST", "/api/security", local, "1", "{}") == 200 and fresh[-1] is True
 assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
+# a letter written in the air: Haiku gets the drawing as an image, and only one character comes back
+import base64
+seen_letter, reply = [], ["b"]
+server.ask_quick = lambda p: seen_letter.append(p) or reply[0]
+dot = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
+st, out = call("POST", "/api/letter", local, "1", json.dumps({"png": dot}), full=True)
+assert st == 200 and json.loads(out) == {"letter": "B"} and seen_letter[-1][0]["source"]["data"] == dot
+for answer in ("La lettre est B", "", "?", "é!"):
+    reply[0] = answer
+    assert json.loads(call("POST", "/api/letter", local, "1", json.dumps({"png": dot}), full=True)[1]) == {"letter": "?"}, answer
+n = len(seen_letter)
+for bad in ("pas du base64 !", base64.b64encode(b"GIF89a").decode(), None):
+    assert call("POST", "/api/letter", local, "1", json.dumps({"png": bad})) == 400, bad  # only a PNG goes to Haiku
+assert len(seen_letter) == n and call("POST", "/api/letter", local, None, json.dumps({"png": dot})) == 403
+assert rcall("POST", "/api/letter", "phone.test", "1", json.dumps({"png": dot})) == 403
 assert rcall("GET", "/api/status", "phone.test", "s3cret") == 200 and rcall("GET", "/?token=s3cret", "phone.test") == 200  # the page itself is public
 for public in ("/", "/tailwind.css", "/logo.svg", "/fonts/Jura-Medium.ttf"):
     assert rcall("GET", public, "phone.test") == 200, public  # the page and its assets load before the token is known
