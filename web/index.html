@@ -123,6 +123,12 @@
   .pcard .meta { color:var(--dim); font-size:.92em; }
   .lrow { display:flex; align-items:center; gap:10px; padding:5px 0; } .lrow b { flex:0 0 7.5em; font-weight:500; } .lrow b.off { color:var(--dim); } .lrow input { flex:1; min-width:0; accent-color:var(--ui); }
   .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #air { position:relative; aspect-ratio:4/3; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  #air video, #air canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #air video { transform:scaleX(-1); opacity:.55; } /* a mirror: the hand moves the way the user sees it */
+  .air-state { font-size:13px; color:var(--dim); margin-top:6px; }
+  #air-acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; }
+  #air-acts button:hover, #air-acts button[aria-pressed="true"] { border-color:var(--line-hi); background:var(--wash); }
   #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; transition:border-color .15s, background .15s; }
   #home button:hover, #lights button:hover, .pcard .acts button:hover { border-color:var(--line-hi); background:var(--wash); }
   #lights select, #home select { color:var(--ui); } #lights select option, #home select option { background:var(--bg); color:var(--text); }
@@ -169,7 +175,7 @@
     .stage { height:calc(100vh - 300px); }
   }
   @media (hover: none), (pointer: coarse) {
-    .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:44px; }
+    .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button, #air-acts button { min-height:44px; }
     .lrow input { min-height:32px; }
   }
   @media (max-width: 1023px) {
@@ -235,6 +241,11 @@
       </section>
       <section class="panel"><h2 id="net-title"><i class="e" aria-hidden="true">🖥️</i><span>Appareils</span></h2><div id="net"></div></section>
       <section class="panel"><h2 id="sec-title"><i class="e" aria-hidden="true">🛡️</i><span>Sécurité</span></h2><div id="sec"></div></section>
+      <section class="panel"><h2><i class="e" aria-hidden="true">✍️</i>Écriture au doigt</h2>
+        <div id="air" hidden><video muted playsinline></video><canvas width="640" height="480" aria-label="Tracé du doigt"></canvas></div>
+        <p class="air-state" id="air-state" aria-live="polite">Lève l'index seul pour écrire une lettre ; baisse-le pour la finir.</p>
+        <div class="acts" id="air-acts"><button id="air-on" aria-pressed="false">Caméra</button><button id="air-space">Espace</button><button id="air-back">Effacer</button></div>
+      </section>
       <section class="panel"><h2><i class="e" aria-hidden="true">🔗</i>Liens et journaux</h2><div id="links"></div></section>
     </div>
 
@@ -763,6 +774,90 @@ $("ask").onsubmit = (e) => {
   $("reply").textContent = "…";
   send(post("/api/ask", JSON.stringify({ text })), false);
 };
+
+// Writing in the air: MediaPipe finds the hand in the webcam picture, inside the browser (no video leaves the page). The index fingertip
+// draws while MediaPipe's trained gesture model sees "Pointing_Up" (rules on joint positions took a fist for a raised finger on a live
+// webcam); LETTER_PAUSE ms without ink ends the letter, Haiku reads the drawing, the letter goes into the question box.
+const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const GESTURE_MODEL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+const LETTER_PAUSE = 900;
+let air = null;
+
+function letterPng(strokes) {
+  // the strokes alone, white on black, cropped and centred: the room behind the hand would only confuse the reader
+  const pts = strokes.flat(), xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, k = 96 / Math.max(w, h, 1);
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), ox = 64 - (w * k) / 2, oy = 64 - (h * k) / 2;
+  g.fillStyle = "#000"; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = "#fff"; g.lineWidth = 8; g.lineCap = g.lineJoin = "round";
+  for (const s of strokes) { g.beginPath(); s.forEach((p, i) => g[i ? "lineTo" : "moveTo"](ox + (p.x - x0) * k, oy + (p.y - y0) * k)); g.stroke(); }
+  return c.toDataURL("image/png").split(",")[1];
+}
+
+async function airToggle() {
+  const btn = $("air-on"), state = $("air-state"), box = $("air");
+  if (air) return air.stop();
+  btn.disabled = true; state.textContent = "Chargement du suivi de la main…";
+  let stream, hands;
+  try {
+    const { FilesetResolver, GestureRecognizer } = await import(VISION + "/vision_bundle.mjs");
+    hands = await GestureRecognizer.createFromOptions(await FilesetResolver.forVisionTasks(VISION + "/wasm"),
+      { baseOptions: { modelAssetPath: GESTURE_MODEL, delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+  } catch (e) {
+    hands?.close();
+    state.textContent = "Caméra ou suivi de la main indisponible : " + e.message;
+    btn.disabled = false;
+    return;
+  }
+  const video = box.querySelector("video"), canvas = box.querySelector("canvas"), g = canvas.getContext("2d");
+  box.hidden = false; video.srcObject = stream; await video.play();
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight; // same shape as the picture: the dot sits on the finger
+  btn.disabled = false; btn.setAttribute("aria-pressed", "true");
+  state.textContent = "Lève l'index seul pour écrire ; baisse-le pour finir la lettre.";
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ui").trim() || "#fff";
+  let strokes = [], stroke = null, tip = null, inkAt = 0, frame = 0, seen = -1, queue = Promise.resolve();
+  function tick() {
+    frame = requestAnimationFrame(tick);
+    if (video.currentTime === seen) return;
+    seen = video.currentTime;
+    let res;
+    try { res = hands.recognizeForVideo(video, performance.now()); }
+    catch (e) { air.stop(); state.textContent = "Suivi de la main en panne : " + e.message; return; }
+    const lm = res.landmarks[0], pen = res.gestures[0]?.[0]?.categoryName === "Pointing_Up";
+    if (lm) {
+      const p = { x: (1 - lm[8].x) * canvas.width, y: lm[8].y * canvas.height }; // mirrored, like the video
+      tip = tip ? { x: (tip.x + p.x) / 2, y: (tip.y + p.y) / 2 } : p; // half the jitter of the raw landmark
+    } else tip = null;
+    if (pen) { if (!stroke) strokes.push((stroke = [])); stroke.push(tip); inkAt = performance.now(); }
+    else stroke = null;
+    if (!pen && strokes.length && performance.now() - inkAt > LETTER_PAUSE) {
+      const png = letterPng(strokes);
+      strokes = [];
+      state.textContent = "Lecture…";
+      queue = queue.then(() => post("/api/letter", JSON.stringify({ png }))).then((r) => { // in order: a slow answer must not swap two letters
+        if (r.letter && r.letter !== "?") { $("ask").text.value += r.letter; state.textContent = "Lu : " + r.letter; }
+        else state.textContent = r.error ? "Erreur : " + r.error : "Illisible, recommence la lettre.";
+      }).catch(() => { state.textContent = "Jarvis ne répond pas."; });
+    }
+    const k = canvas.width / (canvas.clientWidth || canvas.width); // sizes in screen pixels: the picture is shrunk to fit the panel
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.strokeStyle = g.fillStyle = ink; g.lineWidth = 4 * k; g.lineCap = g.lineJoin = "round"; g.shadowColor = ink; g.shadowBlur = 10 * k;
+    for (const s of strokes) { g.beginPath(); s.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.stroke(); }
+    if (tip) { g.beginPath(); g.arc(tip.x, tip.y, (pen ? 9 : 7) * k, 0, 7); pen ? g.fill() : g.stroke(); }
+    g.shadowBlur = 0; g.font = `${12 * k}px sans-serif`;
+    g.fillText(!lm ? "aucune main" : pen ? "écriture" : "main vue : lève l'index seul", 8 * k, 18 * k);
+  }
+  air = { stop() {
+    cancelAnimationFrame(frame); stream.getTracks().forEach((t) => t.stop()); hands.close();
+    video.srcObject = null; box.hidden = true; btn.setAttribute("aria-pressed", "false"); state.textContent = "Caméra coupée."; air = null;
+  } };
+  tick();
+}
+$("air-on").onclick = airToggle;
+$("air-space").onclick = () => { $("ask").text.value += " "; };
+$("air-back").onclick = () => { const t = $("ask").text; t.value = t.value.slice(0, -1); };
 
 let rec = null;
 async function toggleMic() {
