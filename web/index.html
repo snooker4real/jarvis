@@ -123,15 +123,19 @@
   .pcard .meta { color:var(--dim); font-size:.92em; }
   .lrow { display:flex; align-items:center; gap:10px; padding:5px 0; } .lrow b { flex:0 0 7.5em; font-weight:500; } .lrow b.off { color:var(--dim); } .lrow input { flex:1; min-width:0; accent-color:var(--ui); }
   .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  #air-dlg { width:min(100vw - 24px, 1100px); height:min(100dvh - 24px, 900px); max-width:none; max-height:none; margin:auto; padding:12px; color:inherit; background:var(--bg); border:1px solid var(--line-hi); border-radius:10px; box-shadow:0 0 60px rgb(var(--ui-rgb) / .25); }
-  #air-dlg[open] { display:flex; flex-direction:column; align-items:center; gap:8px; }
-  #air-dlg::backdrop { background:rgb(var(--bg-rgb) / .8); backdrop-filter:blur(4px); }
+  #air-dlg, #brain-dlg { width:min(100vw - 24px, 1100px); height:min(100dvh - 24px, 900px); max-width:none; max-height:none; margin:auto; padding:12px; color:inherit; background:var(--bg); border:1px solid var(--line-hi); border-radius:10px; box-shadow:0 0 60px rgb(var(--ui-rgb) / .25); }
+  #air-dlg[open], #brain-dlg[open] { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #air-dlg::backdrop, #brain-dlg::backdrop { background:rgb(var(--bg-rgb) / .8); backdrop-filter:blur(4px); }
   /* the picture fills the dialog without being cropped: its width is the room left in height times its own shape (--ar, set from the video) */
   #alerts-panel { flex:none; max-height:175px; overflow-y:auto; }
   #alerts .now { font-size:14px; } #alerts .now.warn { color:var(--warn, #ffb454); }
   #alerts .alog { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin-top:6px; font-size:12px; color:var(--dim); }
   #alerts .alog b { font:500 12px "JetBrains Mono", monospace; color:var(--dim); white-space:nowrap; } #alerts .alog span { overflow-wrap:anywhere; }
   #brain { display:block; width:100%; height:260px; touch-action:pan-y; cursor:crosshair; border:1px solid var(--line); border-radius:6px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
+  #brain-dlg[open] { align-items:stretch; }
+  #brain-big { flex:1; min-height:0; width:100%; touch-action:none; cursor:crosshair; border:1px solid var(--line); border-radius:6px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
+  #brain-dlg .acts { margin-top:0; } #brain-dlg .acts button { min-height:44px; font-size:15px; padding:6px 18px; } #brain-tabs button[aria-pressed="true"] { border-color:var(--ui); color:var(--ui); }
+  #brain-dlg .air-state { margin:0; font-size:14px; } #brain-dlg .legend { margin:0; }
   #brain-legend { margin:6px 0 0; } #brain-legend i { width:9px; height:9px; border:0; border-radius:50%; }
   #air { position:relative; flex:none; aspect-ratio:var(--ar, 1.333); width:min(100%, calc((100dvh - 210px) * var(--ar, 1.333))); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
   #air video, #air canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -139,10 +143,10 @@
   .air-state { font-size:13px; color:var(--dim); margin-top:6px; }
   #air-dlg .air-state { margin:0; font-size:15px; }
   .air-text { display:block; min-height:1.4em; max-width:100%; overflow-wrap:anywhere; font:600 22px "JetBrains Mono", monospace; letter-spacing:.08em; }
-  #air-on, #air-acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; }
+  #air-on, #air-acts button, #brain-big-btn, #brain-dlg .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; }
   #air-dlg #air-acts { margin-top:0; }
   #air-dlg #air-acts button { min-height:44px; font-size:15px; padding:6px 20px; }
-  #air-on:hover, #air-acts button:hover { border-color:var(--line-hi); background:var(--wash); }
+  #air-on:hover, #air-acts button:hover, #brain-big-btn:hover, #brain-dlg .acts button:hover { border-color:var(--line-hi); background:var(--wash); }
   #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; transition:border-color .15s, background .15s; }
   #home button:hover, #lights button:hover, .pcard .acts button:hover { border-color:var(--line-hi); background:var(--wash); }
   #lights select, #home select { color:var(--ui); } #lights select option, #home select option { background:var(--bg); color:var(--text); }
@@ -189,7 +193,7 @@
     .stage { height:calc(100vh - 465px); } /* room for the alerts panel under it */
   }
   @media (hover: none), (pointer: coarse) {
-    .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button, #air-on { min-height:44px; }
+    .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button, #air-on, #brain-big-btn { min-height:44px; }
     .lrow input { min-height:32px; }
   }
   @media (max-width: 1023px) {
@@ -291,6 +295,14 @@
       <section class="panel" id="brain-panel"><h2><i class="e" aria-hidden="true">🧠</i>Cerveau</h2>
         <canvas id="brain" role="img" aria-label="Graphe des notes du vault"></canvas>
         <div class="legend" id="brain-legend"></div><div class="empty" id="brain-info">Chargement…</div>
+        <div class="acts"><button id="brain-big-btn">Agrandir</button></div>
+        <dialog id="brain-dlg" aria-label="Cerveau, vue agrandie">
+          <div class="acts" id="brain-tabs" role="group" aria-label="Vue du graphe"></div>
+          <canvas id="brain-big" role="img" aria-label="Graphe des notes du vault, vue agrandie"></canvas>
+          <p class="air-state" id="brain-hint" aria-live="polite"></p>
+          <div class="legend" id="brain-big-legend"></div>
+          <div class="acts"><button id="brain-close">Fermer</button></div>
+        </dialog>
       </section>
       <section class="panel grow"><h2><i class="e" aria-hidden="true">📄</i>Rapports</h2><div id="outputs"></div></section>
     </div>
@@ -691,43 +703,90 @@ function forceLayout(nodes, links) {
   return { x, y, step };
 }
 
-const brain = { nodes: [], links: [], lay: null, t: 0, frame: 0, hover: -1, sig: "" };
+const brain = { nodes: [], links: [], lay: null, fixed: {}, t: 0, frame: 0, spin: 0, hover: -1, sig: "", view: "reseau", rot: 0.6 };
 const FOLDER_COLOR = { wiki: "--ui", raw: "--gold", outputs: "--ok" };
-function brainDraw() {
-  const c = $("brain"), w = c.clientWidth, h = c.clientHeight;
-  if (!w || !brain.sig) return; // not laid out yet: nothing to say, not even "empty"
+// Four ways to look at the same graph in the big dialog. "reseau" is the force layout above; the three others are fixed layouts in the same unit
+// coordinates (nothing random): "groupes" gathers the notes of each folder in a cluster named on the picture, "anneau" sets every note on a circle with
+// its links as arcs, "cristal" spreads them on a sphere that turns slowly (still when the system asks for less motion).
+const VIEWS = {
+  reseau: ["Réseau", "Les notes liées se rapprochent."], groupes: ["Groupes", "Chaque dossier forme un groupe."],
+  anneau: ["Anneau", "Chaque lien est un arc entre deux notes."], cristal: ["Cristal", "Les notes sur une sphère qui tourne."],
+};
+const brainGroup = (d) => d.id.slice(0, Math.max(d.id.lastIndexOf("/"), 0)) || d.id; // "wiki/moi/qui-je-suis" -> "wiki/moi"
+const brainOrder = (nodes) => nodes.map((_, i) => i).sort((a, b) => brainGroup(nodes[a]).localeCompare(brainGroup(nodes[b])) || (nodes[b].n || 0) - (nodes[a].n || 0) || a - b);
+function groupLayout(nodes) {
+  const by = new Map(), x = new Array(nodes.length).fill(0), y = new Array(nodes.length).fill(0), labels = [];
+  brainOrder(nodes).forEach((i) => { const g = brainGroup(nodes[i]); by.set(g, [...(by.get(g) || []), i]); });
+  const s = 0.3 / Math.sqrt(Math.max(1, ...[...by.values()].map((l) => l.length))); // the biggest cluster is 0.3 wide, the others follow
+  [...by].forEach(([g, list], k, all) => {
+    const a = (2 * Math.PI * k) / all.length - Math.PI / 2, cx = all.length > 1 ? 0.6 * Math.cos(a) : 0, cy = all.length > 1 ? 0.6 * Math.sin(a) : 0;
+    list.forEach((i, j) => { const r = s * Math.sqrt(j + 0.5), t = j * 2.39996; x[i] = cx + r * Math.cos(t); y[i] = cy + r * Math.sin(t); }); // a sunflower spiral
+    const r = s * Math.sqrt(list.length) + 0.04; labels.push({ text: g, x: cx, y: cy - r - 0.03, cx, cy, r }); // r: the cluster's radius, for the ring drawn round it
+  });
+  return { x, y, labels };
+}
+function ringLayout(nodes) {
+  const ord = brainOrder(nodes), x = new Array(nodes.length).fill(0), y = new Array(nodes.length).fill(0);
+  ord.forEach((i, k) => { const a = (2 * Math.PI * k) / ord.length - Math.PI / 2; x[i] = 0.9 * Math.cos(a); y[i] = 0.9 * Math.sin(a); });
+  return { x, y };
+}
+function sphereLayout(nodes) {
+  const ord = brainOrder(nodes), n = ord.length, x = new Array(n).fill(0), y = new Array(n).fill(0), z = new Array(n).fill(0);
+  ord.forEach((i, k) => { const h = 1 - (2 * (k + 0.5)) / n, r = Math.sqrt(1 - h * h), t = k * 2.39996; x[i] = r * Math.cos(t); y[i] = h; z[i] = r * Math.sin(t); });
+  return { x, y, z };
+}
+function sphereTurn(s, a) { // the sphere seen after turning by a: x and y for the screen, z (-1 far, 1 near) for size and brightness
+  const c = Math.cos(a), d = Math.sin(a);
+  return { x: s.x.map((v, i) => 0.88 * (v * c + s.z[i] * d)), y: s.y.map((v) => 0.88 * v), z: s.z.map((v, i) => v * c - s.x[i] * d) };
+}
+const brainPos = () => (brain.view === "cristal" ? sphereTurn(brain.fixed.cristal, brain.rot) : brain.view === "reseau" ? brain.lay : brain.fixed[brain.view]);
+function brainDraw(c, pos, view) {
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h || !brain.sig) return; // not laid out yet: nothing to say, not even "empty"
   const dpr = devicePixelRatio || 1;
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext("2d"), css = getComputedStyle(document.documentElement), color = (f) => css.getPropertyValue(FOLDER_COLOR[f] || "--ui").trim() || "#38d6ff";
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   if (!brain.nodes.length) { g.fillStyle = css.getPropertyValue("--dim").trim() || "#888"; g.font = "13px sans-serif"; g.textAlign = "center"; g.fillText("Aucune note dans le vault", w / 2, h / 2); return; }
-  const P = 16, X = (i) => P + ((brain.lay.x[i] + 1) / 2) * (w - 2 * P), Y = (i) => P + ((brain.lay.y[i] + 1) / 2) * (h - 2 * P);
-  const near = new Set(brain.hover < 0 ? [] : [brain.hover]);
+  const P = 16, X = (i) => P + ((pos.x[i] + 1) / 2) * (w - 2 * P), Y = (i) => P + ((pos.y[i] + 1) / 2) * (h - 2 * P), near3 = (i) => (pos.z ? (pos.z[i] + 1) / 2 : 1);
+  const near = new Set(brain.hover < 0 ? [] : [brain.hover]), big = w > 500, text = css.getPropertyValue("--text").trim() || "#fff";
   brain.edges.forEach(([a, b]) => { if (a === brain.hover) near.add(b); if (b === brain.hover) near.add(a); });
-  g.lineWidth = 1;
+  g.lineWidth = 1; g.strokeStyle = "rgba(160,200,220,.3)"; g.setLineDash([4, 5]); g.globalAlpha = 1;
+  (pos.labels || []).forEach((l) => { g.beginPath(); g.ellipse(P + ((l.cx + 1) / 2) * (w - 2 * P), P + ((l.cy + 1) / 2) * (h - 2 * P), (l.r * (w - 2 * P)) / 2, (l.r * (h - 2 * P)) / 2, 0, 0, 7); g.stroke(); });
+  g.setLineDash([]);
   brain.edges.forEach(([a, b]) => {
     const hot = brain.hover >= 0 && (a === brain.hover || b === brain.hover);
-    g.strokeStyle = hot ? color("wiki") : "rgba(160,200,220,.28)"; g.globalAlpha = brain.hover >= 0 && !hot ? 0.3 : 1;
-    g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(b), Y(b)); g.stroke();
+    g.strokeStyle = hot ? color("wiki") : "rgba(160,200,220,.28)"; g.globalAlpha = (brain.hover >= 0 && !hot ? 0.3 : 1) * (pos.z ? 0.2 + 0.8 * Math.min(near3(a), near3(b)) : 1);
+    g.beginPath(); g.moveTo(X(a), Y(a));
+    if (view === "anneau") g.quadraticCurveTo((X(a) + X(b)) / 8 + (3 * w) / 8, (Y(a) + Y(b)) / 8 + (3 * h) / 8, X(b), Y(b)); else g.lineTo(X(b), Y(b)); // arcs bend toward the middle of the ring
+    g.stroke();
   });
-  g.globalAlpha = 1;
-  brain.nodes.forEach((d, i) => {
-    g.fillStyle = color(d.folder); g.globalAlpha = brain.hover >= 0 && !near.has(i) ? 0.35 : 1;
-    g.beginPath(); g.arc(X(i), Y(i), 3 + 1.6 * Math.sqrt(d.n) + (i === brain.hover ? 2 : 0), 0, 7); g.fill();
+  brain.nodes.map((_, i) => i).sort((a, b) => near3(a) - near3(b)).forEach((i) => { // far points first: the near ones hide them
+    const d = brain.nodes[i], k = 0.6 + 0.4 * near3(i);
+    g.fillStyle = color(d.folder); g.globalAlpha = (brain.hover >= 0 && !near.has(i) ? 0.35 : 1) * (pos.z ? 0.3 + 0.7 * near3(i) : 1);
+    g.beginPath(); g.arc(X(i), Y(i), (3 + 1.6 * Math.sqrt(d.n) + (i === brain.hover ? 2 : 0)) * k, 0, 7); g.fill();
   });
-  g.globalAlpha = 1; g.font = "12px sans-serif"; g.textBaseline = "middle";
-  near.forEach((i) => { // names only for the point under the pointer and its neighbours: a label on each would hide the picture
-    const d = brain.nodes[i], tx = X(i), right = tx < w / 2, text = d.name.length > 28 ? d.name.slice(0, 27) + "…" : d.name;
-    g.textAlign = right ? "left" : "right"; g.fillStyle = css.getPropertyValue("--text").trim() || "#fff";
-    g.fillText(text, tx + (right ? 9 : -9), Y(i) - 9);
+  g.globalAlpha = 1; g.font = `${big ? 14 : 12}px sans-serif`; g.textBaseline = "middle"; g.fillStyle = text;
+  (pos.labels || []).forEach((l) => { g.textAlign = "center"; g.fillText(l.text, P + ((l.x + 1) / 2) * (w - 2 * P), P + ((l.y + 1) / 2) * (h - 2 * P)); });
+  // names only for the point under the pointer and its neighbours (and, when there is room, the eight best linked notes): a label on each would hide the picture
+  const hubs = big && brain.hover < 0 ? brain.nodes.map((_, i) => i).sort((a, b) => brain.nodes[b].n - brain.nodes[a].n).slice(0, 8) : [];
+  new Set([...near, ...hubs]).forEach((i) => {
+    const d = brain.nodes[i], tx = X(i), right = tx < w / 2, name = d.name.length > 28 ? d.name.slice(0, 27) + "…" : d.name;
+    g.textAlign = right ? "left" : "right"; g.fillText(name, tx + (right ? 9 : -9), Y(i) - 9);
   });
+}
+const brainPaint = () => { brainDraw($("brain"), brain.lay, "reseau"); if ($("brain-dlg").open) brainDraw($("brain-big"), brainPos(), brain.view); };
+function brainSpin() {
+  cancelAnimationFrame(brain.spin);
+  if (brain.view !== "cristal" || !$("brain-dlg").open || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  brain.rot += 0.004; brainDraw($("brain-big"), brainPos(), "cristal"); brain.spin = requestAnimationFrame(brainSpin);
 }
 function brainRun() {
   cancelAnimationFrame(brain.frame);
   const fast = matchMedia("(prefers-reduced-motion: reduce)").matches;
   (function tick() {
     for (let i = 0; i < (fast ? 400 : 2) && brain.t > 0.002; i++) { brain.lay.step(brain.t); brain.t *= 0.97; }
-    brainDraw();
+    brainPaint();
     if (brain.t > 0.002) brain.frame = requestAnimationFrame(tick);
   })();
 }
@@ -735,31 +794,45 @@ async function brainLoad() {
   const info = $("brain-info");
   let g; try { g = await get("/api/brain"); } catch (e) { g = null; }
   if (!g || g.error || !g.nodes) { info.textContent = "Cerveau indisponible."; return; }
-  info.textContent = `${g.total} note${g.total > 1 ? "s" : ""} · ${g.links.length} lien${g.links.length > 1 ? "s" : ""}` + (g.total > g.nodes.length ? ` · ${g.nodes.length} affichées (les plus reliées)` : "");
+  info.textContent = `${g.total} note${g.total > 1 ? "s" : ""} · ${g.links.length} lien${g.links.length > 1 ? "s" : ""}` + (g.total > g.nodes.length ? ` · ${g.nodes.length} affichées (les plus reliées)` : "")
+    + (g.broken ? ` · ${g.broken} lien${g.broken > 1 ? "s" : ""} cassé${g.broken > 1 ? "s" : ""}` : "") + (g.orphans ? ` · ${g.orphans} orpheline${g.orphans > 1 ? "s" : ""}` : "");
   $("brain").setAttribute("aria-label", `Graphe des notes du vault : ${info.textContent}`);
+  $("brain-big").setAttribute("aria-label", `Graphe des notes du vault, vue ${VIEWS[brain.view][0]} : ${info.textContent}`);
   const sig = JSON.stringify([g.nodes.map((d) => d.id), g.links]);
-  if (sig === brain.sig) return brainDraw(); // nothing changed since the last look: keep the picture where it settled
+  if (sig === brain.sig) return brainPaint(); // nothing changed since the last look: keep the picture where it settled
   Object.assign(brain, { sig, nodes: g.nodes, links: g.links, lay: forceLayout(g.nodes, g.links), t: 0.1, hover: -1 });
+  brain.fixed = { groupes: groupLayout(g.nodes), anneau: ringLayout(g.nodes), cristal: sphereLayout(g.nodes) };
   brain.edges = g.links.map(([a, b]) => [g.nodes.findIndex((d) => d.id === a), g.nodes.findIndex((d) => d.id === b)]);
   brainRun();
 }
-(function brainLegend() { // colour is never the only clue: the folders are named
-  const box = $("brain-legend");
+for (const id of ["brain-legend", "brain-big-legend"]) { // colour is never the only clue: the folders are named
+  const box = $(id);
   for (const f of Object.keys(FOLDER_COLOR)) { const s = el("span", "key"), dot = el("i"); dot.style.background = `var(${FOLDER_COLOR[f]})`; s.append(dot, f); box.append(s); }
-})();
-function brainPoint(e) {
-  if (!brain.lay) return;
-  const c = $("brain"), r = c.getBoundingClientRect(), P = 16, px = e.clientX - r.left, py = e.clientY - r.top;
+}
+function brainPoint(e, c, pos) {
+  if (!pos) return;
+  const r = c.getBoundingClientRect(), P = 16, px = e.clientX - r.left, py = e.clientY - r.top;
   let best = -1, bd = 22 * 22;
   brain.nodes.forEach((d, i) => {
-    const dx = P + ((brain.lay.x[i] + 1) / 2) * (r.width - 2 * P) - px, dy = P + ((brain.lay.y[i] + 1) / 2) * (r.height - 2 * P) - py;
+    const dx = P + ((pos.x[i] + 1) / 2) * (r.width - 2 * P) - px, dy = P + ((pos.y[i] + 1) / 2) * (r.height - 2 * P) - py;
     if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; }
   });
-  if (best !== brain.hover) { brain.hover = best; brainDraw(); }
+  if (best !== brain.hover) { brain.hover = best; brainPaint(); }
 }
-$("brain").onpointermove = $("brain").onpointerdown = brainPoint;
-$("brain").onpointerleave = () => { brain.hover = -1; brainDraw(); };
-addEventListener("resize", () => brain.lay && brainDraw());
+$("brain").onpointermove = $("brain").onpointerdown = (e) => brainPoint(e, $("brain"), brain.lay);
+$("brain-big").onpointermove = $("brain-big").onpointerdown = (e) => brainPoint(e, $("brain-big"), brainPos());
+$("brain").onpointerleave = $("brain-big").onpointerleave = () => { brain.hover = -1; brainPaint(); };
+function brainView(v) {
+  brain.view = v; brain.hover = -1; $("brain-hint").textContent = VIEWS[v][1];
+  $("brain-big").setAttribute("aria-label", `Graphe des notes du vault, vue ${VIEWS[v][0]} : ${$("brain-info").textContent}`);
+  for (const b of $("brain-tabs").children) b.setAttribute("aria-pressed", String(b.dataset.view === v));
+  brainPaint(); brainSpin();
+}
+for (const v of Object.keys(VIEWS)) { const b = el("button", "", VIEWS[v][0]); b.dataset.view = v; b.onclick = () => brainView(v); $("brain-tabs").append(b); }
+$("brain-big-btn").onclick = () => { $("brain-dlg").showModal(); brainView(brain.view); };
+$("brain-close").onclick = () => $("brain-dlg").close();
+$("brain-dlg").onclose = () => cancelAnimationFrame(brain.spin); // Escape closes a dialog by itself: the sphere must stop turning with it
+addEventListener("resize", () => brain.lay && brainPaint());
 brainLoad(); setInterval(brainLoad, 300000);
 
 // Your useful links (links.py, ~/.jarvis-links.json) and the end of a log, read in the report viewer.
@@ -1162,7 +1235,7 @@ function applyTheme(n) {
   orbImg.onerror = () => { orbImg.hidden = true; };  // GIF missing (web/orbs is not in git): the drawn sphere takes over
   orbImg.hidden = !T.gif; if (T.gif) orbImg.src = `/orbs/${T.gif}.gif`;
   try { localStorage.setItem("jarvis-theme", themeName); } catch (e) { /* private mode */ }
-  brainDraw(); // the folders' colours follow the theme
+  brainPaint(); // the folders' colours follow the theme
 }
 themeSel.onchange = () => applyTheme(themeSel.value);
 try { applyTheme(localStorage.getItem("jarvis-theme")); } catch (e) { applyTheme("hud"); }
