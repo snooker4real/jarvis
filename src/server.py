@@ -89,6 +89,16 @@ def tools_for(label, request=""):
     return [t for t in CLAUDE_TOOLS if not t.startswith((GMAIL, CAL))]
 
 
+def clean():  # the "Nettoyer" button: the same script the 95 % service runs
+    p = subprocess.run([str(ROOT / "scripts" / "clean-mac.sh")], capture_output=True, text=True, timeout=600)
+    return {"out": p.stdout.strip(), "ok": p.returncode == 0}
+
+
+def clean_say(r):
+    m = re.search(r"libéré : (-?\d+) Mo, disque à (\d+) %", r["out"])
+    return f"J'ai libéré {max(int(m[1]), 0)} mégaoctets, monsieur. Le disque est à {m[2]} pour cent." if r["ok"] and m else "Le nettoyage a échoué, monsieur."
+
+
 def work_cmd(prompt, extra=(), tools=CLAUDE_TOOLS):
     if ENGINE == "codex":  # shortcut: codex has no per-path deny list, only its workspace sandbox; the protections above are claude-only
         return ["codex", "exec", "--sandbox", "workspace-write", prompt]
@@ -367,6 +377,8 @@ def route(text, strict=False):
     cmd = router.system_command(text)
     if cmd:
         return system(cmd)
+    if router.clean_cmd(text):
+        return {"tier": 1, "say": clean_say(clean())}
     if router.security_cmd(text):
         return {"tier": 1, "say": security.spoken(security.check(force="maintenant" in text.lower()))}
     if nc := router.network_cmd(text):
@@ -596,6 +608,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"text": read_text(img, image_type(img))})
             if self.path == "/api/security":  # the "Vérifier maintenant" button
                 return self.send_json({**security.check(force=True), "capture": sniff.status()})
+            if self.path == "/api/clean":
+                return self.send_json(clean())
             if self.path == "/api/network":  # the "Scanner" button
                 return self.send_json(network.scan(force=True))
             if self.path == "/api/home":

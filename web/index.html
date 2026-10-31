@@ -243,6 +243,7 @@
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-ram" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-ram">–</text></svg><span>RAM</span></div>
           <div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ticks" cx="50" cy="50" r="48"/><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" id="g-disk" cx="50" cy="50" r="42"/><text x="50" y="50" id="t-disk">–</text></svg><span>Disque</span></div>
         </div>
+        <div class="acts"><button id="clean-btn">Nettoyer le disque</button></div><div class="empty" id="clean-out"></div>
         <h2><i class="e" aria-hidden="true">🧠</i>CPU et mémoire</h2><div class="legend" id="lg-load"></div><canvas class="spark" id="ch-load" role="img" aria-label="CPU et mémoire sur la dernière heure"></canvas>
         <h2><i class="e" aria-hidden="true">📡</i>Réseau</h2><div class="legend" id="lg-net"></div><canvas class="spark" id="ch-net" role="img" aria-label="Réseau sur la dernière heure"></canvas>
         <div class="kv"><span>↓ réception</span><b id="net-down">–</b></div>
@@ -642,6 +643,13 @@ async function devices(scan) {
     el("div", "empty", `Scan de ${new Date(s.scanned * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${s.subnet}`), button);
 }
 devices(); setInterval(devices, 120000);
+
+// Frees rebuildable caches (scripts/clean-mac.sh); the same script runs by itself when the disk reaches 95 %.
+$("clean-btn").onclick = async (e) => {
+  const b = e.target, out = $("clean-out"); b.disabled = true; out.textContent = "Nettoyage…";
+  try { const r = await post("/api/clean", "{}"); out.textContent = r.ok ? r.out : "Nettoyage en échec."; } catch (err) { out.textContent = "Nettoyage indisponible."; }
+  b.disabled = false;
+};
 
 // Security of the Mac (security.py): read-only checks, cached ten minutes by the server; the button runs them again now.
 async function security(again) {

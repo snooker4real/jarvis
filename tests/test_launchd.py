@@ -10,7 +10,7 @@ env = {**os.environ, "LAUNCH_DIR": out, "JARVIS_HOST": "jarvis-test.ts.net", "JA
 r = subprocess.run(["./scripts/install-services.sh", "--no-load"], cwd=root, env=env, capture_output=True, text=True)
 assert r.returncode == 0, r.stderr
 
-for name in ("server", "ears", "open", "backup"):
+for name in ("server", "ears", "open", "backup", "clean"):
     f = Path(out, f"com.jarvis.{name}.plist")
     text = f.read_text()
     assert not re.search(r"__[A-Z_]+__", text), f"{name}: a placeholder is left"
@@ -22,6 +22,12 @@ assert "<key>KeepAlive</key><true/>" in server and "jarvis.log" in server
 assert "<string>-1</string>" in Path(out, "com.jarvis.ears.plist").read_text()  # no microphone given: the default one, never an empty string (int("") would crash ears.py)
 
 assert "<string>%s/scripts/backup-db.sh</string>" % root in Path(out, "com.jarvis.backup.plist").read_text() and "StartCalendarInterval" in Path(out, "com.jarvis.backup.plist").read_text()
+
+clean = Path(out, "com.jarvis.clean.plist").read_text()
+assert "%s/scripts/clean-mac.sh</string><string>--if-over</string><string>95</string>" % root in clean and "<key>StartInterval</key><integer>1800</integer>" in clean
+quiet = subprocess.run(["./scripts/clean-mac.sh", "--if-over", "101"], cwd=root, capture_output=True, text=True)  # a disk is never over 101 %: nothing runs, nothing is printed
+assert quiet.returncode == 0 and quiet.stdout == "", quiet
+assert subprocess.run(["./scripts/clean-mac.sh", "--if-over"], cwd=root, capture_output=True).returncode != 0  # no threshold: an error, not a silent clean
 
 # nothing personal in the templates: no real host, no home folder
 for f in (root / "launchd").glob("*.example"):

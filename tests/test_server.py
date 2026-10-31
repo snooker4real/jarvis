@@ -217,6 +217,11 @@ assert call("GET", "/api/network", local) == 200 and call("GET", "/api/history",
 assert rcall("GET", "/api/security", "phone.test") == 403 and call("GET", "/api/security", local) == 200  # the ports open on your Mac need the token from outside
 assert "capture" in json.loads(call("GET", "/api/security", local, full=True)[1]) and "capture" in json.loads(call("POST", "/api/security", local, "1", "{}", full=True)[1])  # the panel's tshark row
 assert call("POST", "/api/security", local, None, "{}") == 403 and call("POST", "/api/security", local, "1", "{}") == 200 and fresh[-1] is True
+server.clean = lambda: {"out": "libéré : 5 Mo", "ok": True}
+assert call("POST", "/api/clean", local, None, "{}") == 403 and call("POST", "/api/clean", local, "1", "{}") == 200  # the Nettoyer button
+assert server.route("nettoie le Mac") == {"tier": 1, "say": "Le nettoyage a échoué, monsieur."}  # no figures in the stub: said plainly
+server.clean = lambda: {"out": "libéré : 834 Mo, disque à 94 %", "ok": True}
+assert server.route("nettoie le Mac")["say"] == "J'ai libéré 834 mégaoctets, monsieur. Le disque est à 94 pour cent."
 assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
 # a letter written in the air: Haiku gets the drawing as an image, and only one character comes back
 import base64

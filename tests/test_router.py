@@ -116,6 +116,9 @@ assert media_cmd("Netflix sur la télé")[:2] == ("atv", "app") and media_cmd("m
 assert media_cmd("mets Netflixe sur la télé")[:2] == ("atv", "app") and media_cmd("mets le son sur la télé") is None
 
 # devices on the local network: listed, rescanned, or one address asked for; never confused with the TV, lights or apps
+from router import clean_cmd
+assert all(clean_cmd(t) for t in ("Jarvis, nettoie le Mac", "nettoie le disque", "nettoyer mon ordinateur", "libère de la place sur le Mac", "clean le mac"))
+assert not any(clean_cmd(t) for t in ("nettoie le fichier", "écris un guide pour nettoyer le Mac", "ouvre le Finder", "éteins la télé"))
 from router import network_cmd
 assert network_cmd("quels appareils sont sur le réseau ?") == ("list",)
 assert network_cmd("liste les appareils connectés") == ("list",)

@@ -85,6 +85,7 @@ assert c["T"] == "abc" and c["calls"] == []  # not remembered: the address keeps
 assert 'id="net"' in html and "devices(); setInterval(devices, 120000);" in html
 assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html and html.count("/api/network") == 2
 assert 'button.onclick = () => devices(true)' in html
+assert 'id="clean-btn"' in html and 'post("/api/clean", "{}")' in html  # the Nettoyer button
 # the security panel: asked at load and every 5 minutes, the button posts a fresh check; the list of macOS's own listeners lives only in security.py
 assert "security(); setInterval(security, 60000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
