@@ -24,6 +24,7 @@ import hue
 import icloud
 import network
 import security
+import sniff
 import quick
 import restaus
 import router
@@ -522,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_json(journal.recent(m[1], m[2] or 100))
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/network": network.scan, "/api/security": security.check, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
+                  "/api/lights": hue.status, "/api/network": network.scan, "/api/security": lambda: {**security.check(), "capture": sniff.status()}, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
                   "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(list(jobs.values()), key=lambda j: -j["started"])]}
         if path in routes:
             return self.send_json(routes[path]())
@@ -593,7 +594,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "png or jpeg required"}, 400)
                 return self.send_json({"text": read_text(img, image_type(img))})
             if self.path == "/api/security":  # the "Vérifier maintenant" button
-                return self.send_json(security.check(force=True))
+                return self.send_json({**security.check(force=True), "capture": sniff.status()})
             if self.path == "/api/network":  # the "Scanner" button
                 return self.send_json(network.scan(force=True))
             if self.path == "/api/home":
@@ -659,6 +660,8 @@ if __name__ == "__main__":
     network.on_scan = journal.scan
     security.on_alert = lambda text: journal.action("security", text)
     threading.Thread(target=security.watch_loop, daemon=True).start()  # a notification when a port, a startup agent or the firewall state changes
+    sniff.on_alert = lambda text: journal.action("security", text)
+    threading.Thread(target=sniff.loop, daemon=True).start()  # tshark: the names asked for and connected to, once the BPF permission is given
     threading.Thread(target=journal.loop, args=(sysinfo.latest,), daemon=True).start()  # vitals every minute, anything older than a month deleted
     threading.Thread(target=network.scan_loop, daemon=True).start()  # a scan now, then one every 45 minutes
     threading.Thread(target=lambda: ask_quick("ok"), daemon=True).start()  # warm the Haiku process: the first question is not slow

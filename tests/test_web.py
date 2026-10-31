@@ -86,8 +86,12 @@ assert 'id="net"' in html and "devices(); setInterval(devices, 120000);" in html
 assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html and html.count("/api/network") == 2
 assert 'button.onclick = () => devices(true)' in html
 # the security panel: asked at load and every 5 minutes, the button posts a fresh check; the list of macOS's own listeners lives only in security.py
-assert "security(); setInterval(security, 300000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
+assert "security(); setInterval(security, 60000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
+assert 'row("Capture réseau (tshark)", s.capture && s.capture.running ? true : null' in html  # the row says whether tshark runs, or why not
+# the alerts panel sits under the stage, shows the live verdict and the last security alerts, and writes them as text (names and paths are not ours)
+assert html.index('id="alerts-panel"') > html.index('id="stage"') and 'a.kind === "security"' in html and "innerHTML" not in html.split("function alerts(")[1].split("security(); setInterval")[0]
+assert 'row("Sorties inhabituelles", s.unusual ? !s.unusual.length : null' in html  # the connections row reads the server's own verdict, no second rule in the page
 # writing in the air: the hand tracker is a pinned version, the camera is opened only by the button and every track stops with it
 # the tracker comes from Jarvis itself, never from a CDN (a script imported there would run with the phone token in reach), and falls back to the CPU
 assert 'const VISION = "/mediapipe";' in html and "jsdelivr" not in html and "storage.googleapis.com" not in html
