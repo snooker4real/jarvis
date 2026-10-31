@@ -89,6 +89,33 @@ assert 'button.onclick = () => devices(true)' in html
 assert "security(); setInterval(security, 60000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
 assert 'row("Capture réseau (tshark)", s.capture && s.capture.running ? true : null' in html  # the row says whether tshark runs, or why not
+# the brain graph: the real forceLayout() on two triangles and an orphan. Linked notes end up closer than unlinked ones, everything stays inside the
+# picture, and awkward inputs (nothing, one note, links to unknown notes, many notes on one spot) neither crash nor give NaN
+src = re.search(r"function forceLayout\(.*?\n\}\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", src + """
+const assert = require("assert");
+const settle = (lay) => { let t = 0.1; for (let i = 0; i < 400; i++) { lay.step(t); t *= 0.97; } return lay; };
+const ids = ["a", "b", "c", "d", "e", "f", "lonely"], nodes = ids.map((id) => ({ id }));
+const lay = settle(forceLayout(nodes, [["a", "b"], ["b", "c"], ["a", "c"], ["d", "e"], ["e", "f"], ["d", "f"], ["a", "ghost"]]));
+const dist = (i, j) => Math.hypot(lay.x[i] - lay.x[j], lay.y[i] - lay.y[j]);
+const mean = (l) => l.reduce((s, v) => s + v, 0) / l.length;
+const inside = mean([dist(0, 1), dist(1, 2), dist(0, 2), dist(3, 4), dist(4, 5), dist(3, 5)]);
+const between = mean([0, 1, 2].flatMap((i) => [3, 4, 5].map((j) => dist(i, j))));
+assert(inside < between * 0.7, `linked ${inside} vs unlinked ${between}`);
+assert([...lay.x, ...lay.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1));
+assert(Math.min(...[0, 1, 2, 3, 4, 5].map((i) => dist(6, i))) > 0.05);  // the unlinked note sits on nobody
+const again = settle(forceLayout(nodes, [["a", "b"]]));  // the same vault always settles the same way
+assert.deepStrictEqual([...again.x], [...settle(forceLayout(nodes, [["a", "b"]])).x]);
+for (const [n, l] of [[[], []], [[{ id: "x" }], []], [[{ id: "x" }, { id: "y" }], [["x", "nobody"]]]]) {
+  const e = settle(forceLayout(n, l)); assert([...e.x, ...e.y].every(Number.isFinite));
+}
+const pile = forceLayout([{ id: "p" }, { id: "q" }], []); pile.x[0] = pile.x[1] = 1; pile.y[0] = pile.y[1] = 1;  // pinned on the same corner
+settle(pile); assert(Math.hypot(pile.x[0] - pile.x[1], pile.y[0] - pile.y[1]) > 0.05);
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+# the panel is loaded at start and every 5 minutes, asks one route, and draws names with fillText (never as HTML: note names are not ours)
+assert "brainLoad(); setInterval(brainLoad, 300000);" in html and html.count("/api/brain") == 1
+assert "innerHTML" not in html.split("function brainDraw")[1].split("// Your useful links")[0]
 # the alerts panel sits under the stage, shows the live verdict and the last security alerts, and writes them as text (names and paths are not ours)
 assert html.index('id="alerts-panel"') > html.index('id="stage"') and 'a.kind === "security"' in html and "innerHTML" not in html.split("function alerts(")[1].split("security(); setInterval")[0]
 assert 'row("Sorties inhabituelles", s.unusual ? !s.unusual.length : null' in html  # the connections row reads the server's own verdict, no second rule in the page

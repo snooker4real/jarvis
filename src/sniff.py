@@ -83,6 +83,8 @@ def refresh_blocklist():
 def verdict(name, ip=""):
     """Why this name or address is worth an alert, or None."""
     bad, parts = blocklist(), name.lower().rstrip(".").split(".") if name else []
+    if parts[-1:] == ["invalid"]:  # reserved (RFC 6761) and never answered: Chrome and Electron probe with "this-url-does-not-exist-<uuid>.invalid"; a tunnel needs a name that resolves
+        return None
     if any(".".join(parts[i:]) in bad for i in range(len(parts))):  # the name itself or any parent domain
         return "hôte de la liste noire (logiciels malveillants)"
     if ip and norm(ip) in bad:

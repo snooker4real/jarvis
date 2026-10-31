@@ -29,7 +29,7 @@ assert "liste noire" in sniff.verdict("evil.example") and "liste noire" in sniff
 assert sniff.verdict("notevil.example") is None and sniff.verdict("evil.example.com") is None  # a parent domain, not a look-alike
 assert "liste noire" in sniff.verdict("", "203.0.113.9") and "liste noire" in sniff.verdict("", "2001:0db8:0:0:0:0:0:1") and sniff.verdict("", "203.0.113.10") is None
 assert "tunnel" in sniff.verdict("a" * 41 + ".example.com") and "tunnel" in sniff.verdict(".".join(["abcdefghij"] * 11) + ".com")
-for fine in ("gateway.icloud.com", "r1---sn-4g5e6nzl.googlevideo.com", "ec2-1-2-3-4.compute-1.amazonaws.com", "_airplay._tcp.local", "",
+for fine in ("this-url-does-not-exist-b1238295-bbc2-44be-8397-4014308a3fc6.invalid", "gateway.icloud.com", "r1---sn-4g5e6nzl.googlevideo.com", "ec2-1-2-3-4.compute-1.amazonaws.com", "_airplay._tcp.local", "",
              ".".join("0123456789abcdef"[i % 16] for i in range(32)) + ".ip6.arpa"):
     assert sniff.verdict(fine) is None, fine
 
