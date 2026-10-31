@@ -57,7 +57,7 @@ class JarvisView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("jarvis-view");
-    this.frame = root.createEl("iframe", { attr: { src: API + "/?token=" + TOKEN, allow: "microphone; autoplay", title: "Jarvis" } });
+    this.frame = root.createEl("iframe", { attr: { src: API + "/?token=" + TOKEN, allow: "microphone; camera; autoplay", title: "Jarvis" } });
     this.frame.addEventListener("load", () => { this.loaded = true; });
   }
 

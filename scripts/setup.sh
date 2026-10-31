@@ -33,6 +33,17 @@ for f in kokoro-v1.0.onnx voices-v1.0.bin; do
   [ -f "models/$f" ] || curl -fL --progress-bar -o "models/$f" "$KOKORO/$f"
 done
 
+# the hand tracker of the camera panel is served by Jarvis, not loaded from a CDN: the page that runs it holds the phone token.
+# The hashes pin the files that were checked; a mismatch stops the install.
+MP=https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14
+mkdir -p web/mediapipe/wasm
+for f in vision_bundle.mjs wasm/vision_wasm_internal.js wasm/vision_wasm_internal.wasm; do
+  [ -f "web/mediapipe/$f" ] || curl -fsSL -o "web/mediapipe/$f" "$MP/$f"
+done
+[ -f web/mediapipe/gesture_recognizer.task ] || curl -fsSL -o web/mediapipe/gesture_recognizer.task \
+  https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task
+(cd web/mediapipe && shasum -a 256 -c ../../scripts/mediapipe.sha256 >/dev/null) || { echo "web/mediapipe : empreintes différentes, supprime le dossier et relance"; exit 1; }
+
 # -n: never overwrite notes or skills already in the vault
 mkdir -p "$VAULT"
 cp -Rn vault-template/. "$VAULT/" || true  # exits 1 when it skips existing files

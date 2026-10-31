@@ -256,7 +256,7 @@
           <div id="air"><video muted playsinline></video><canvas width="640" height="480" aria-label="Tracé du doigt"></canvas></div>
           <p class="air-state" id="air-state" aria-live="polite"></p>
           <output class="air-text" id="air-text"></output>
-          <div class="acts" id="air-acts"><button id="air-space">Espace</button><button id="air-back">Effacer</button><button id="air-close">Fermer</button></div>
+          <div class="acts" id="air-acts"><button id="air-read">Lire un texte</button><button id="air-space">Espace</button><button id="air-back">Effacer</button><button id="air-close">Fermer</button></div>
         </dialog>
       </section>
       <section class="panel"><h2><i class="e" aria-hidden="true">🔗</i>Liens et journaux</h2><div id="links"></div></section>
@@ -791,10 +791,23 @@ $("ask").onsubmit = (e) => {
 // Writing in the air: MediaPipe finds the hand in the webcam picture, inside the browser (no video leaves the page). The index fingertip
 // draws while MediaPipe's trained gesture model sees "Pointing_Up" (rules on joint positions took a fist for a raised finger on a live
 // webcam); LETTER_PAUSE ms without ink ends the letter, Haiku reads the drawing, the letter goes into the question box.
-const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const GESTURE_MODEL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+const VISION = "/mediapipe"; // served by Jarvis (scripts/setup.sh downloads and checks the files)
+const GESTURE_MODEL = VISION + "/gesture_recognizer.task";
 const LETTER_PAUSE = 900;
+const MIN_SCORE = 0.6; // the model's confidence in "Pointing_Up": below it the hand is probably something else
+const MIN_DOTS = 10; // fewer points than this is not a letter
 let air = null;
+
+// The model's label flickers from one picture to the next, so a raw label would cut every stroke into pieces and start others by chance:
+// the pen goes down after `on` pictures in a row that say so, and up after `off` in a row that do not.
+function penFilter(on = 3, off = 5) {
+  let pen = false, run = 0;
+  return (raw) => {
+    run = raw === pen ? 0 : run + 1;
+    if (run >= (pen ? off : on)) { pen = raw; run = 0; }
+    return pen;
+  };
+}
 
 function letterPng(strokes) {
   // the strokes alone, white on black, cropped and centred: the room behind the hand would only confuse the reader
@@ -812,13 +825,15 @@ async function airToggle() {
   const btn = $("air-on"), state = $("air-state"), box = $("air"), dlg = $("air-dlg");
   if (air) return air.stop();
   btn.disabled = true; state.textContent = "Chargement du suivi de la main…"; airText();
+  $("air-read").disabled = true;
   dlg.showModal(); // open at once: the model takes a few seconds to download, and an error needs a place to show
   let stream, hands;
   try {
     const { FilesetResolver, GestureRecognizer } = await import(VISION + "/vision_bundle.mjs");
-    hands = await GestureRecognizer.createFromOptions(await FilesetResolver.forVisionTasks(VISION + "/wasm"),
-      { baseOptions: { modelAssetPath: GESTURE_MODEL, delegate: "GPU" }, runningMode: "VIDEO", numHands: 1 });
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    const files = await FilesetResolver.forVisionTasks(VISION + "/wasm");
+    const make = (delegate) => GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: GESTURE_MODEL, delegate }, runningMode: "VIDEO", numHands: 1 });
+    hands = await make("GPU").catch(() => make("CPU")); // a browser without WebGL2 has no GPU delegate, the CPU one still works
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } }); // sharp enough to read a printed word
   } catch (e) {
     hands?.close();
     state.textContent = "Caméra ou suivi de la main indisponible : " + e.message;
@@ -833,7 +848,7 @@ async function airToggle() {
   btn.disabled = false; btn.setAttribute("aria-pressed", "true");
   state.textContent = "Lève l'index seul pour écrire ; baisse-le pour finir la lettre.";
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--ui").trim() || "#fff";
-  let strokes = [], stroke = null, tip = null, inkAt = 0, frame = 0, seen = -1, queue = Promise.resolve();
+  let strokes = [], stroke = null, tip = null, inkAt = 0, frame = 0, seen = -1, queue = Promise.resolve(), filter = penFilter();
   function tick() {
     frame = requestAnimationFrame(tick);
     if (video.currentTime === seen) return;
@@ -841,16 +856,19 @@ async function airToggle() {
     let res;
     try { res = hands.recognizeForVideo(video, performance.now()); }
     catch (e) { air.stop("Suivi de la main en panne : " + e.message); return; }
-    const lm = res.landmarks[0], pen = res.gestures[0]?.[0]?.categoryName === "Pointing_Up";
+    const lm = res.landmarks[0], seenGesture = res.gestures[0]?.[0];
+    const pen = filter(seenGesture?.categoryName === "Pointing_Up" && seenGesture.score >= MIN_SCORE);
     if (lm) {
       const p = { x: (1 - lm[8].x) * canvas.width, y: lm[8].y * canvas.height }; // mirrored, like the video
       tip = tip ? { x: (tip.x + p.x) / 2, y: (tip.y + p.y) / 2 } : p; // half the jitter of the raw landmark
     } else tip = null;
-    if (pen) { if (!stroke) strokes.push((stroke = [])); stroke.push(tip); inkAt = performance.now(); }
+    if (pen) { if (tip) { if (!stroke) strokes.push((stroke = [])); stroke.push(tip); } inkAt = performance.now(); }
     else stroke = null;
     if (!pen && strokes.length && performance.now() - inkAt > LETTER_PAUSE) {
-      const png = letterPng(strokes);
+      const dots = strokes.flat().length;
+      const png = dots >= MIN_DOTS ? letterPng(strokes) : null; // a few dots is a twitch of the hand, not a letter
       strokes = [];
+      if (!png) { state.textContent = "Trop court, recommence la lettre."; return; }
       state.textContent = "Lecture…";
       queue = queue.then(() => post("/api/letter", JSON.stringify({ png }))).then((r) => { // in order: a slow answer must not swap two letters
         if (r.letter && r.letter !== "?") { $("ask").text.value += r.letter; airText(); state.textContent = "Lu : " + r.letter; }
@@ -863,9 +881,22 @@ async function airToggle() {
     for (const s of strokes) { g.beginPath(); s.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.stroke(); }
     if (tip) { g.beginPath(); g.arc(tip.x, tip.y, (pen ? 9 : 7) * k, 0, 7); pen ? g.fill() : g.stroke(); }
     g.shadowBlur = 0; g.font = `${12 * k}px sans-serif`;
-    g.fillText(!lm ? "aucune main" : pen ? "écriture" : "main vue : lève l'index seul", 8 * k, 18 * k);
+    g.fillText(!lm ? "aucune main" : `${pen ? "écriture" : "main vue"} · ${seenGesture?.categoryName || "?"} ${(seenGesture?.score || 0).toFixed(2)}`, 8 * k, 18 * k);
   }
+  $("air-read").onclick = () => { // a word, letters or digits held up to the camera: one photo of the picture, read by Haiku
+    const shot = document.createElement("canvas"), k = Math.min(1, 1280 / video.videoWidth);
+    shot.width = Math.round(video.videoWidth * k); shot.height = Math.round(video.videoHeight * k);
+    shot.getContext("2d").drawImage(video, 0, 0, shot.width, shot.height); // the video element itself is mirrored by CSS only: the photo reads the right way round
+    const image = shot.toDataURL("image/jpeg", 0.9).split(",")[1], btn = $("air-read");
+    btn.disabled = true; state.textContent = "Lecture du texte…";
+    queue = queue.then(() => post("/api/read", JSON.stringify({ image }))).then((r) => {
+      if (r.text) { const t = $("ask").text; t.value += (t.value && !t.value.endsWith(" ") ? " " : "") + r.text; airText(); state.textContent = "Lu : " + r.text; }
+      else state.textContent = r.error ? "Erreur : " + r.error : "Rien de lisible : approche le texte, bien éclairé.";
+    }).catch(() => { state.textContent = "Jarvis ne répond pas."; }).finally(() => { btn.disabled = !air; });
+  };
+  $("air-read").disabled = false;
   air = { stop(why) {
+    $("air-read").disabled = true;
     cancelAnimationFrame(frame); stream.getTracks().forEach((t) => t.stop()); hands.close();
     video.srcObject = null; btn.setAttribute("aria-pressed", "false"); air = null;
     $("air-hint").textContent = why || AIR_HINT;

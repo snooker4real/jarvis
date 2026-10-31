@@ -89,13 +89,31 @@ assert 'button.onclick = () => devices(true)' in html
 assert "security(); setInterval(security, 300000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
 # writing in the air: the hand tracker is a pinned version, the camera is opened only by the button and every track stops with it
-assert "@mediapipe/tasks-vision@0.10.14" in html and html.count("getUserMedia({ video") == 1 and '$("air-on").onclick = airToggle;' in html
+# the tracker comes from Jarvis itself, never from a CDN (a script imported there would run with the phone token in reach), and falls back to the CPU
+assert 'const VISION = "/mediapipe";' in html and "jsdelivr" not in html and "storage.googleapis.com" not in html
+assert 'make("GPU").catch(() => make("CPU"))' in html
+assert html.count("getUserMedia({ video") == 1 and '$("air-on").onclick = airToggle;' in html
 assert "stream.getTracks().forEach((t) => t.stop())" in html and html.count("/api/letter") == 1
 # the camera opens in a modal dialog (above the page, Escape closes it) and every way of closing it turns the camera off
 assert '<dialog id="air-dlg"' in html and "dlg.showModal()" in html and '$("air-dlg").onclose = () => air?.stop();' in html
 assert 'if (!dlg.open) { stream.getTracks().forEach' in html  # closed while the model was still loading: the camera must not stay on
+# a flickering label must not move the pen: run the real penFilter() on a noisy sequence
+src = re.search(r"function penFilter\(.*?\n\}\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", src + """
+const assert = require("assert");
+const run = (bits, f = penFilter()) => [...bits].map((b) => +f(b === "1")).join("");
+assert.strictEqual(run("0101010101"), "0000000000");  // a label flashing on and off never puts the pen down
+assert.strictEqual(run("1110000000"), "0011111000");  // down at the 3rd picture, up at the 5th miss
+assert.strictEqual(run("11101110111"), "00111111111");  // one missed picture inside a stroke does not lift the pen
+assert.strictEqual(run("1110100001"), "0011111111");  // four misses are still not enough to lift it
+assert.strictEqual(run("11"), "00");  // two pictures are a twitch
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+# reading a text held up to the camera: one photo, sent once, in the same queue as the letters; the button is off unless the camera is on
+assert html.count("/api/read") == 1 and 'post("/api/read", JSON.stringify({ image }))' in html and "queue = queue.then(() => post(\"/api/read\"" in html
+assert '$("air-read").disabled = true;\n  dlg.showModal();' in html and "btn.disabled = !air" in html
 # the pen is the trained gesture "Pointing_Up", nothing else: a hand-made rule on joint positions took a fist for a raised finger
-assert 'pen = res.gestures[0]?.[0]?.categoryName === "Pointing_Up"' in html and "fingerOut" not in html
+assert 'filter(seenGesture?.categoryName === "Pointing_Up" && seenGesture.score >= MIN_SCORE)' in html and "fingerOut" not in html
 
 # the graphs are filled from the history database before the first live sample: run the real addLive() with stubs
 src = re.search(r"let histMinute = null, live = null;\nfunction addLive\(\) \{.*?\n\}\n", html, re.S).group(0)

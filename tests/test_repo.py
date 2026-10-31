@@ -28,6 +28,14 @@ loose = [f for f in tracked if "/" not in f and f.endswith((".py", ".sh", ".swif
 assert not loose, loose
 assert all(f.startswith("src/") for f in tracked if f.endswith(".py") and not f.startswith("tests/"))
 
+# the camera panel's hand tracker is pinned by hash, downloaded by setup.sh and kept out of git; the Obsidian iframe may use the camera
+setup = (root / "scripts" / "setup.sh").read_text()
+pinned = [l.split() for l in (root / "scripts" / "mediapipe.sha256").read_text().splitlines()]
+assert [name for _, name in pinned] == ["vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm", "gesture_recognizer.task"]
+assert all(re.fullmatch(r"[0-9a-f]{64}", h) for h, _ in pinned) and all(name in setup for _, name in pinned if "/" not in name or name.endswith(".js"))
+assert "shasum -a 256 -c ../../scripts/mediapipe.sha256" in setup and "web/mediapipe/" in (root / ".gitignore").read_text().splitlines()
+assert 'allow: "microphone; camera; autoplay"' in (root / "obsidian-plugin" / "main.js").read_text()
+
 # every image the README shows exists, and the themes it lists are the ones the page has
 readme = (root / "README.md").read_text()
 for img in re.findall(r"docs/[\w/.-]+\.png", readme):
