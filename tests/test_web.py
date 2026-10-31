@@ -91,6 +91,9 @@ assert "SYSTEM_LISTENERS" not in html
 # writing in the air: the hand tracker is a pinned version, the camera is opened only by the button and every track stops with it
 assert "@mediapipe/tasks-vision@0.10.14" in html and html.count("getUserMedia({ video") == 1 and '$("air-on").onclick = airToggle;' in html
 assert "stream.getTracks().forEach((t) => t.stop())" in html and html.count("/api/letter") == 1
+# the camera opens in a modal dialog (above the page, Escape closes it) and every way of closing it turns the camera off
+assert '<dialog id="air-dlg"' in html and "dlg.showModal()" in html and '$("air-dlg").onclose = () => air?.stop();' in html
+assert 'if (!dlg.open) { stream.getTracks().forEach' in html  # closed while the model was still loading: the camera must not stay on
 # the pen is the trained gesture "Pointing_Up", nothing else: a hand-made rule on joint positions took a fist for a raised finger
 assert 'pen = res.gestures[0]?.[0]?.categoryName === "Pointing_Up"' in html and "fingerOut" not in html
 
