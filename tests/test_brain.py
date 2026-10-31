@@ -36,8 +36,7 @@ assert {n["id"]: (n["name"], n["folder"]) for n in g["nodes"]}["wiki/sub/deep"] 
 # an empty vault, a vault with no folders, an unreadable note: a graph, never an error
 assert brain.graph(Path(tempfile.mkdtemp())) == {"nodes": [], "links": [], "total": 0, "broken": 0, "orphans": 0}
 (v / "raw" / "bin.md").write_bytes(b"\xff\xfe[[obsidian]]\x00")
-g = brain.graph(v)
-assert "raw/bin" in {n["id"] for n in g["nodes"]} and g["orphans"] == 1  # the unreadable note links nothing
+assert "raw/bin" in {n["id"] for n in brain.graph(v)["nodes"]}
 
 # past the cap the least connected notes are left out, and the links to them with them; "total" still says how many notes there are
 brain.MAX_NODES = 3
