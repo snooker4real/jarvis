@@ -26,6 +26,7 @@ g = brain.graph(v)
 ids = {n["id"] for n in g["nodes"]}
 assert ids == {"wiki/obsidian", "wiki/second-cerveau", "wiki/sub/deep", "raw/2026-10-31-source", "raw/obsidian", "outputs/2026-10-31-ingest"}, ids
 assert g["total"] == 6
+assert g["broken"] == 2 and g["orphans"] == 0, (g["broken"], g["orphans"])  # [[ghost]] and [[../obsidian]]; [[]] and itself are not links to a missing note
 assert g["links"] == [["outputs/2026-10-31-ingest", "wiki/second-cerveau"], ["outputs/2026-10-31-ingest", "wiki/sub/deep"],
                       ["raw/2026-10-31-source", "wiki/obsidian"], ["raw/obsidian", "wiki/second-cerveau"], ["wiki/obsidian", "wiki/second-cerveau"]], g["links"]
 deg = {n["id"]: n["n"] for n in g["nodes"]}
@@ -33,9 +34,10 @@ assert deg == {"wiki/second-cerveau": 3, "wiki/obsidian": 2, "outputs/2026-10-31
 assert {n["id"]: (n["name"], n["folder"]) for n in g["nodes"]}["wiki/sub/deep"] == ("deep", "wiki")
 
 # an empty vault, a vault with no folders, an unreadable note: a graph, never an error
-assert brain.graph(Path(tempfile.mkdtemp())) == {"nodes": [], "links": [], "total": 0}
+assert brain.graph(Path(tempfile.mkdtemp())) == {"nodes": [], "links": [], "total": 0, "broken": 0, "orphans": 0}
 (v / "raw" / "bin.md").write_bytes(b"\xff\xfe[[obsidian]]\x00")
-assert "raw/bin" in {n["id"] for n in brain.graph(v)["nodes"]}
+g = brain.graph(v)
+assert "raw/bin" in {n["id"] for n in g["nodes"]} and g["orphans"] == 1  # the unreadable note links nothing
 
 # past the cap the least connected notes are left out, and the links to them with them; "total" still says how many notes there are
 brain.MAX_NODES = 3

@@ -113,6 +113,34 @@ const pile = forceLayout([{ id: "p" }, { id: "q" }], []); pile.x[0] = pile.x[1] 
 settle(pile); assert(Math.hypot(pile.x[0] - pile.x[1], pile.y[0] - pile.y[1]) > 0.05);
 """], capture_output=True, text=True)
 assert r.returncode == 0, r.stderr
+# the big brain dialog: three fixed layouts and the turning sphere, the real functions on a small vault. Every note gets a place inside the picture,
+# the same vault always gives the same picture, notes of one folder sit together, and empty or one-note vaults do not crash
+src = ""
+for name in ("brainGroup", "brainOrder"):
+    src += re.search(r"const " + name + r" = .*?\n", html).group(0)
+for name in ("groupLayout", "ringLayout", "sphereLayout", "sphereTurn"):
+    src += re.search(r"function " + name + r"\(.*?\n\}\n", html, re.S).group(0)
+r = subprocess.run(["node", "-e", src + """
+const assert = require("assert");
+const nodes = [["wiki/moi/a", 3], ["wiki/moi/b", 1], ["wiki/c", 2], ["raw/d", 0], ["raw/e", 5], ["outputs/f", 1]].map(([id, n]) => ({ id, n }));
+assert.strictEqual(brainGroup(nodes[0]), "wiki/moi"); assert.strictEqual(brainGroup(nodes[3]), "raw");
+for (const lay of [groupLayout(nodes), ringLayout(nodes), sphereLayout(nodes), sphereTurn(sphereLayout(nodes), 1.3)]) {
+  assert.strictEqual(lay.x.length, 6); assert.strictEqual(lay.y.length, 6);
+  assert([...lay.x, ...lay.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1), "inside the picture");
+}
+assert.deepStrictEqual(groupLayout(nodes), groupLayout(nodes));  // nothing random
+const gl = groupLayout(nodes), d = (i, j) => Math.hypot(gl.x[i] - gl.x[j], gl.y[i] - gl.y[j]);
+assert(d(0, 1) < d(0, 3) && d(3, 4) < d(3, 5), "one folder, one cluster");
+assert.deepStrictEqual(gl.labels.map((l) => l.text).sort(), ["outputs", "raw", "wiki", "wiki/moi"]);
+const ring = ringLayout(nodes); assert(nodes.every((_, i) => Math.abs(Math.hypot(ring.x[i], ring.y[i]) - 0.9) < 1e-9), "on a circle");
+const sph = sphereLayout(nodes); assert(nodes.every((_, i) => Math.abs(Math.hypot(sph.x[i], sph.y[i], sph.z[i]) - 1) < 1e-9), "on a sphere");
+const half = sphereTurn(sph, Math.PI); assert(nodes.every((_, i) => Math.abs(half.z[i] + sph.z[i]) < 1e-9), "after half a turn the near side is the far side");
+for (const n of [[], [{ id: "x/y", n: 0 }]]) for (const f of [groupLayout, ringLayout, sphereLayout]) { const l = f(n); assert([...l.x, ...l.y].every(Number.isFinite)); }
+"""], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+# the dialog is opened by its button only, has one tab per view, and the sphere stops turning when it closes (Escape included)
+assert 'id="brain-dlg"' in html and '$("brain-big-btn").onclick' in html and 'for (const v of Object.keys(VIEWS))' in html and '$("brain-dlg").onclose = () => cancelAnimationFrame(brain.spin)' in html
+assert html.count("prefers-reduced-motion: reduce") >= 3 and 'brain.view !== "cristal"' in html
 # the panel is loaded at start and every 5 minutes, asks one route, and draws names with fillText (never as HTML: note names are not ours)
 assert "brainLoad(); setInterval(brainLoad, 300000);" in html and html.count("/api/brain") == 1
 assert "innerHTML" not in html.split("function brainDraw")[1].split("// Your useful links")[0]

@@ -18,7 +18,8 @@ def target(raw):
 
 
 def graph(vault):
-    """{nodes: [{id, name, folder, n}], links: [[id, id]], total} with n the number of links of a note."""
+    """{nodes: [{id, name, folder, n}], links: [[id, id]], total, broken, orphans} with n the number of links of a note,
+    broken the links to a note that does not exist and orphans the notes with no link (what a lint checks, no model needed)."""
     vault, files = Path(vault), []
     for folder in FOLDERS:
         files += sorted(f for f in (vault / folder).rglob("*.md") if not (folder == "raw" and f.name.startswith("icloud-")))
@@ -27,7 +28,7 @@ def graph(vault):
     by_name = {}
     for i in ids.values():
         by_name.setdefault(i.rsplit("/", 1)[-1].lower(), i)  # files are in folder order: the first one keeps the name
-    links = set()
+    links, broken = set(), 0
     for f, a in ids.items():
         try:
             text = f.read_text(encoding="utf-8", errors="ignore")[:MAX_READ]
@@ -38,10 +39,13 @@ def graph(vault):
             b = by_path.get(t) or by_name.get(t)
             if b and b != a:
                 links.add(tuple(sorted((a, b))))
+            elif t and not b:
+                broken += 1
     degree = {i: 0 for i in ids.values()}
     for a, b in links:
         degree[a] += 1
         degree[b] += 1
     keep = set(sorted(degree, key=lambda i: (-degree[i], i))[:MAX_NODES])
     nodes = [{"id": i, "name": i.rsplit("/", 1)[-1], "folder": i.split("/")[0], "n": degree[i]} for i in ids.values() if i in keep]
-    return {"nodes": nodes, "links": [list(l) for l in sorted(links) if l[0] in keep and l[1] in keep], "total": len(ids)}
+    return {"nodes": nodes, "links": [list(l) for l in sorted(links) if l[0] in keep and l[1] in keep], "total": len(ids),
+            "broken": broken, "orphans": sum(1 for d in degree.values() if not d)}
