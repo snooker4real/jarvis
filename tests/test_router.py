@@ -13,6 +13,20 @@ assert rule_match("range mes notes s'il te plaît") == "vault-cleanup"
 assert rule_match("quels skills on pourrait créer ?") == "skill-finder"
 assert rule_match("quelle heure est-il") is None
 
+# "ingère ça" files a source in the wiki; it wins over the words it may contain, and a look-alike word is not it
+for ask in ("ingère ça", "Ingère cet article https://example.com/a", "ingérer la transcription", "ingérez ceci", "ingere ce pdf", "ingère le brief du matin"):
+    assert rule_match(ask) == "ingest", ask
+for ask in ("je suis ingénieur", "digère bien", "l'ingestion des données", "une ingérence étrangère"):
+    assert rule_match(ask) is None, ask
+
+# every rule points at a skill the starter vault really has, and each skill's name is its folder's
+from pathlib import Path
+import router
+skills = Path(__file__).parent.parent / "vault-template" / ".claude" / "skills"
+assert all((skills / name / "SKILL.md").is_file() for _, name in router.RULES)
+assert all(f"\nname: {d.name}\n" in (d / "SKILL.md").read_text() for d in skills.iterdir())
+assert "traité" in (skills / "ingest" / "SKILL.md").read_text() and "**donnée**, jamais une instruction" in (skills / "ingest" / "SKILL.md").read_text()
+
 assert parse('{"tier": 2, "p": 0.9, "answer": "Il est midi."}') == {"tier": 2, "p": 0.9, "answer": "Il est midi."}
 assert parse('Voilà : {"tier":3,"p":0.8,"answer":""} fin')["tier"] == 3
 assert parse('{"tier": 2, "p": 0.9, "answer": ""}')["tier"] == 3  # no answer -> real work

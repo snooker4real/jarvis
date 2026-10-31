@@ -64,7 +64,7 @@ WEB_TOOLS = {"WebSearch", "WebFetch"}
 NO_EDIT = ["Edit(.claude/**)", "Edit(CLAUDE.md)", "Edit(.obsidian/**)"]  # a job must not rewrite the skills, the vault rules or the Obsidian plugin (it holds the phone token); an Edit rule also covers Write
 NO_READ = ["Read(~/.*)", "Read(~/.*/**)", "Read(.obsidian/**)"]  # a job with the web must not read the Mac's secrets (gh, Azure, ssh, ~/.jarvis-*) nor the phone token copied into the plugin: a hostile page could send them out with WebFetch
 SEND_TOOL = GMAIL + "send_message"
-REPEATABLE = {"linkedin-post"}  # a new request means a new topic: never answer with today's old note
+REPEATABLE = {"linkedin-post", "ingest"}  # a new request means a new topic or a new source: never answer with today's old note
 ICLOUD_SKILLS = {"email-recap": ("mail",), "daily-plan": ("agenda",)}  # source each skill refreshes right before it runs
 
 jobs = {}
