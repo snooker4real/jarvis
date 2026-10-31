@@ -165,7 +165,7 @@ server.network.scan = lambda force=False: asked.append(force) or GOOD
 
 # the security check is spoken in tier 1, "maintenant" forces a fresh one
 fresh = []
-server.security.check = lambda force=False: fresh.append(force) or {"firewall": False, "exposed": [], "leaks": [], "agents": []}
+server.security.check = lambda force=False: fresh.append(force) or {"firewall": False, "exposed": [], "leaks": [], "agents": [], "outbound": [], "unusual": []}
 assert "pare-feu est désactivé" in server.route("fais un check sécurité")["say"] and fresh == [False]
 server.route("fais un check sécurité maintenant"); assert fresh[-1] is True
 
@@ -204,6 +204,7 @@ assert rcall("GET", "/api/network", "phone.test") == 403 and rcall("GET", "/api/
 server.journal.summary = lambda: {"keep_days": 30}
 assert call("GET", "/api/network", local) == 200 and call("GET", "/api/history", local) == 200
 assert rcall("GET", "/api/security", "phone.test") == 403 and call("GET", "/api/security", local) == 200  # the ports open on your Mac need the token from outside
+assert "capture" in json.loads(call("GET", "/api/security", local, full=True)[1]) and "capture" in json.loads(call("POST", "/api/security", local, "1", "{}", full=True)[1])  # the panel's tshark row
 assert call("POST", "/api/security", local, None, "{}") == 403 and call("POST", "/api/security", local, "1", "{}") == 200 and fresh[-1] is True
 assert call("POST", "/api/network", local, None, "{}") == 403 and call("POST", "/api/network", local, "1", "{}") == 200 and asked[-1] is True  # "Scanner" forces a scan
 # a letter written in the air: Haiku gets the drawing as an image, and only one character comes back
