@@ -54,6 +54,10 @@
   .chip.on { background:var(--ui); color:#001018; border-color:var(--ui); }
 
   .col { min-height:0; min-width:0; }
+  .col > .panel:not(.stage) { resize:vertical; overflow:auto; min-height:64px; } /* pull the corner: the height is kept */
+  .grip { position:absolute; top:6px; right:8px; z-index:2; width:26px; height:26px; padding:0; border:0; background:none; color:var(--dim); font-size:16px; line-height:1; cursor:grab; touch-action:none; opacity:.55; }
+  .grip:hover, .grip:focus-visible { opacity:1; color:var(--ui); }
+  .panel.moving { opacity:.65; outline:1px dashed var(--ui); } .panel.moving .grip { cursor:grabbing; }
   .item { overflow-wrap:anywhere; }
   .grow { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
   * { scrollbar-width:thin; scrollbar-color:rgb(var(--ui-rgb) / .4) transparent; }
@@ -1246,6 +1250,36 @@ function applyTheme(n) {
   brainPaint(); // the folders' colours follow the theme
 }
 themeSel.onchange = () => applyTheme(themeSel.value);
+// Movable and resizable blocks: drag the grip (⠿) to move a panel, to another column too; pull its bottom corner to change its height; a double click on the grip gives the height back. The layout stays in this browser.
+(() => {
+  const cols = [...document.querySelectorAll("main > .col")], panels = [...document.querySelectorAll(".col > section.panel:not(.stage)")], KEY = "jarvis-layout";
+  panels.forEach((p, i) => { p.dataset.k = "p" + i; });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ order: cols.map((c) => [...c.children].map((x) => x.dataset.k).filter(Boolean)), h: Object.fromEntries(panels.filter((p) => p.style.height).map((p) => [p.dataset.k, p.style.height])) })); } catch (e) { /* private mode: the layout just does not stay */ } };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && s.order.length === cols.length && s.order.flat().length === panels.length && s.order.flat().every((k) => panels.some((p) => p.dataset.k === k))) {
+      s.order.forEach((keys, i) => keys.forEach((k) => cols[i].append(panels.find((p) => p.dataset.k === k))));
+      panels.forEach((p) => { if (s.h && s.h[p.dataset.k]) p.style.height = s.h[p.dataset.k]; });
+    }
+  } catch (e) { /* no saved layout, or one from an older page: the default stays */ }
+  let sizing = null;
+  document.addEventListener("pointerup", () => { if (sizing && sizing.style.height) save(); sizing = null; });
+  for (const p of panels) {
+    const g = el("button", "grip", "⠿"); g.type = "button"; g.title = "Déplacer (double clic : taille d'origine)"; g.setAttribute("aria-label", "Déplacer le bloc");
+    p.append(g);
+    p.addEventListener("pointerdown", (e) => { const r = p.getBoundingClientRect(); if (e.clientX > r.right - 22 && e.clientY > r.bottom - 22) sizing = p; });
+    g.ondblclick = () => { p.style.height = ""; save(); };
+    g.onpointerdown = (e) => {
+      e.preventDefault(); p.classList.add("moving");
+      const move = (m) => { // on the document: moving the panel in the page would drop a capture held by the grip
+        const col = cols.find((c) => { const r = c.getBoundingClientRect(); return m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom; });
+        if (col) col.insertBefore(p, [...col.children].filter((x) => x.dataset.k && x !== p).find((x) => { const r = x.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; }) || null);
+        if (m.clientY < 60) scrollBy(0, -14); else if (m.clientY > innerHeight - 60) scrollBy(0, 14); // a phone screen is shorter than the column
+      }, drop = () => { document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", drop); document.removeEventListener("pointercancel", drop); p.classList.remove("moving"); save(); };
+      document.addEventListener("pointermove", move); document.addEventListener("pointerup", drop); document.addEventListener("pointercancel", drop);
+    };
+  }
+})();
 try { applyTheme(localStorage.getItem("jarvis-theme")); } catch (e) { applyTheme("hud"); }
 
 // Holographic core: a sphere of points, loose data fragments and orbit rings. Its pace follows what Jarvis is doing.
