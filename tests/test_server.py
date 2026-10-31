@@ -128,6 +128,17 @@ assert "Rien en attente" in server.system("confirm")["say"]  # one "valide", one
 server.route("fais-moi un résumé du marché")
 assert len(started) == 2  # typed text is not strict: it runs at once
 
+# a skill that already wrote today's note is opened, not run again, except a repeatable one: a second source today must still be ingested
+import tempfile
+from datetime import date
+from pathlib import Path
+server.VAULT = Path(tempfile.mkdtemp()); (server.VAULT / "outputs").mkdir()
+for name in ("ingest", "vault-cleanup"):
+    (server.VAULT / "outputs" / f"{date.today()}-{name}.md").write_text("x")
+started.clear()
+assert server.route("ingère cet article https://example.com/a").get("job") == "j1" and started == ["ingest"]
+assert "open" in server.route("range mes notes") and started == ["ingest"]  # the one that is not repeatable still opens the old note
+
 # the access log never holds the token (it travels in the phone URL's query) and skips dashboard polling
 import contextlib
 import io

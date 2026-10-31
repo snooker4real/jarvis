@@ -4,6 +4,7 @@ import re
 
 # Tier 1: no model, a phrase maps straight to a skill.
 RULES = [
+    (re.compile(r"\bing[éèe]r(?:e|er|ez)\b", re.I), "ingest"),  # first: "ingère le brief" is a source to file, not the morning brief
     (re.compile(r"\bbrief(ing)?\b", re.I), "morning-brief"),
     (re.compile(r"\b(range|nettoie|nettoyer|ranger)\b.*\b(vault|notes?)\b", re.I), "vault-cleanup"),
     (re.compile(r"\b(nouveaux?|quels?|trouve)\b.*\bskills?\b", re.I), "skill-finder"),
