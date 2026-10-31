@@ -112,13 +112,32 @@ LETTER = ("Une seule lettre ou un seul chiffre est tracé en blanc sur cette ima
           "Réponds uniquement par ce caractère, en majuscule, ou par ? s'il est illisible.")
 
 
+READ = ("Cette photo vient d'une caméra. Recopie exactement les lettres, mots ou chiffres écrits qu'on y présente, "
+        "sur une seule ligne, sans commentaire ni guillemets. S'il n'y a rien de lisible, réponds uniquement ?")
+
+
+def ask_image(img, media_type, prompt):
+    """One question about one picture, to the warm Haiku process."""
+    if ENGINE == "codex":  # shortcut: `codex exec` takes text only; a picture needs the Haiku process
+        return ""
+    return ask_quick([{"type": "image", "source": {"type": "base64", "media_type": media_type, "data": base64.b64encode(img).decode()}},
+                      {"type": "text", "text": prompt}]).strip()
+
+
+def image_type(img):
+    return "image/png" if img.startswith(b"\x89PNG") else "image/jpeg" if img.startswith(b"\xff\xd8\xff") else None
+
+
 def read_letter(png):
     """The character a finger wrote in the air (the dashboard sends the drawn path as a PNG), or "?"."""
-    if ENGINE == "codex":  # shortcut: `codex exec` takes text only; a letter needs the Haiku process
-        return "?"
-    answer = ask_quick([{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}},
-                        {"type": "text", "text": LETTER}]).strip()
+    answer = ask_image(png, "image/png", LETTER)
     return answer.upper() if len(answer) == 1 and answer.isalnum() else "?"
+
+
+def read_text(img, media_type):
+    """The letters, words or digits shown to the camera, or "" when nothing is readable."""
+    answer = " ".join(ask_image(img, media_type, READ).split())[:200]  # one line, whatever Haiku adds
+    return "" if answer in ("", "?") else answer
 
 
 def skill_prompt(skill, request=""):
@@ -420,7 +439,11 @@ def voice():
 
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/tailwind.css": ("tailwind.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml")}
 ASSETS = [(re.compile(r"/orbs/([a-z0-9-]+\.gif)"), "orbs", "image/gif", 86400),  # animated backgrounds, kept out of git (not mine to publish)
-          (re.compile(r"/fonts/([A-Za-z-]+\.ttf)"), "fonts", "font/ttf", 604800)]  # Jura and JetBrains Mono, both OFL, self-hosted so the HUD never waits on a CDN
+          (re.compile(r"/fonts/([A-Za-z-]+\.ttf)"), "fonts", "font/ttf", 604800),  # Jura and JetBrains Mono, both OFL, self-hosted so the HUD never waits on a CDN
+          # the camera panel's hand tracker (downloaded and checked by setup.sh, kept out of git): a script imported from a CDN would run with the phone token in reach
+          (re.compile(r"/mediapipe/(vision_bundle\.mjs|wasm/vision_wasm_internal\.js)"), "mediapipe", "text/javascript", 604800),
+          (re.compile(r"/mediapipe/(wasm/vision_wasm_internal\.wasm)"), "mediapipe", "application/wasm", 604800),
+          (re.compile(r"/mediapipe/(gesture_recognizer\.task)"), "mediapipe", "application/octet-stream", 604800)]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -461,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
             return host in ALLOWED_HOSTS and (self.command == "GET" or bool(key))
         if host != REMOTE_HOST:
             return False
-        if path in STATIC or path.startswith(("/orbs/", "/fonts/")):
+        if path in STATIC or path.startswith(("/orbs/", "/fonts/", "/mediapipe/")):  # a module import cannot carry the token header
             return self.command == "GET" or bool(key)
         return hmac.compare_digest(key.encode(), TOKEN.encode())  # bytes: str with a non-ASCII character would raise
 
@@ -561,6 +584,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not png.startswith(b"\x89PNG"):
                     return self.send_json({"error": "png required"}, 400)
                 return self.send_json({"letter": read_letter(png)})
+            if self.path == "/api/read":  # a word, letters or digits shown to the camera: a photo of the picture
+                try:
+                    img = base64.b64decode(data.get("image") or "", validate=True)
+                except (ValueError, TypeError):
+                    img = b""
+                if not image_type(img):
+                    return self.send_json({"error": "png or jpeg required"}, 400)
+                return self.send_json({"text": read_text(img, image_type(img))})
             if self.path == "/api/security":  # the "Vérifier maintenant" button
                 return self.send_json(security.check(force=True))
             if self.path == "/api/network":  # the "Scanner" button
