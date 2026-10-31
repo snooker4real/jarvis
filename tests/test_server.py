@@ -233,6 +233,10 @@ for bad in ("pas du base64 !", base64.b64encode(b"GIF89a").decode(), None):
     assert call("POST", "/api/letter", local, "1", json.dumps({"png": bad})) == 400, bad  # only a PNG goes to Haiku
 assert len(seen_letter) == n and call("POST", "/api/letter", local, None, json.dumps({"png": dot})) == 403
 assert rcall("POST", "/api/letter", "phone.test", "1", json.dumps({"png": dot})) == 403
+# the vault's graph: titles of your notes need the token from outside, and the local port answers with the vault's own notes (two outputs here)
+assert rcall("GET", "/api/brain", "phone.test") == 403
+st, out = call("GET", "/api/brain", local, full=True)
+assert st == 200 and json.loads(out) == {"nodes": [{"id": f"outputs/{date.today()}-{n}", "name": f"{date.today()}-{n}", "folder": "outputs", "n": 0} for n in ("ingest", "vault-cleanup")], "links": [], "total": 2}, out
 # the hand tracker's files are public (a module import cannot carry the token) but only the four known names: nothing else under /mediapipe/ is served
 for name in ("vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm", "gesture_recognizer.task"):
     assert rcall("GET", "/mediapipe/" + name, "phone.test") in (200, 404), name  # 404 only when setup.sh has not downloaded it; never 403

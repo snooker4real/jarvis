@@ -131,6 +131,8 @@
   #alerts .now { font-size:14px; } #alerts .now.warn { color:var(--warn, #ffb454); }
   #alerts .alog { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin-top:6px; font-size:12px; color:var(--dim); }
   #alerts .alog b { font:500 12px "JetBrains Mono", monospace; color:var(--dim); white-space:nowrap; } #alerts .alog span { overflow-wrap:anywhere; }
+  #brain { display:block; width:100%; height:260px; touch-action:pan-y; cursor:crosshair; border:1px solid var(--line); border-radius:6px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
+  #brain-legend { margin:6px 0 0; } #brain-legend i { width:9px; height:9px; border:0; border-radius:50%; }
   #air { position:relative; flex:none; aspect-ratio:var(--ar, 1.333); width:min(100%, calc((100dvh - 210px) * var(--ar, 1.333))); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
   #air video, #air canvas { position:absolute; inset:0; width:100%; height:100%; }
   #air video { transform:scaleX(-1); opacity:.7; } /* a mirror: the hand moves the way the user sees it */
@@ -286,6 +288,10 @@
       <section class="panel"><h2><i class="e" aria-hidden="true">🏠</i>Maison</h2><div id="home"></div></section>
       <section class="panel grow"><h2><i class="e" aria-hidden="true">🍽️</i>Prospection</h2><div id="prosp"></div></section>
       <section class="panel grow"><h2><i class="e" aria-hidden="true">⚙️</i>Tâches</h2><div id="jobs"></div></section>
+      <section class="panel" id="brain-panel"><h2><i class="e" aria-hidden="true">🧠</i>Cerveau</h2>
+        <canvas id="brain" role="img" aria-label="Graphe des notes du vault"></canvas>
+        <div class="legend" id="brain-legend"></div><div class="empty" id="brain-info">Chargement…</div>
+      </section>
       <section class="panel grow"><h2><i class="e" aria-hidden="true">📄</i>Rapports</h2><div id="outputs"></div></section>
     </div>
   </main>
@@ -656,6 +662,105 @@ function alerts(s, log) {
   $("alerts").replaceChildren(head, rows);
 }
 security(); setInterval(security, 60000);
+
+// The vault as a graph (brain.py): a point per note, a line per [[link]], coloured by folder. The layout is a force simulation in unit coordinates:
+// every point pushes the others away, every link pulls its two ends together, a little gravity keeps the lonely ones in the picture. It starts
+// on a circle (nothing random: the same vault always settles the same way) and costs O(n²) a tick, fine for the 300 notes brain.py sends at most.
+function forceLayout(nodes, links) {
+  const n = nodes.length, k = 1.6 / Math.sqrt(Math.max(n, 1)), idx = new Map(nodes.map((d, i) => [d.id, i]));
+  const x = nodes.map((_, i) => 0.6 * Math.cos((2 * Math.PI * i) / n)), y = nodes.map((_, i) => 0.6 * Math.sin((2 * Math.PI * i) / n));
+  const edges = links.map(([a, b]) => [idx.get(a), idx.get(b)]).filter(([a, b]) => a !== undefined && b !== undefined);
+  const step = (t) => { // t: the farthest a point may move this tick; it shrinks to 0 as the picture settles
+    const dx = new Float64Array(n), dy = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let ex = x[i] - x[j], ey = y[i] - y[j];
+      if (!ex && !ey) { ex = (i - j) * 1e-3; ey = 1e-3; } // two points on the same spot (both pinned in a corner) would never part
+      const f = (k * k) / (ex * ex + ey * ey);
+      dx[i] += ex * f; dy[i] += ey * f; dx[j] -= ex * f; dy[j] -= ey * f;
+    }
+    for (const [a, b] of edges) {
+      const ex = x[a] - x[b], ey = y[a] - y[b], f = Math.hypot(ex, ey) / k;
+      dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f;
+    }
+    for (let i = 0; i < n; i++) {
+      dx[i] -= x[i] * 0.8; dy[i] -= y[i] * 0.8;
+      const m = Math.hypot(dx[i], dy[i]) || 1, s = Math.min(m, t) / m;
+      x[i] = Math.max(-1, Math.min(1, x[i] + dx[i] * s)); y[i] = Math.max(-1, Math.min(1, y[i] + dy[i] * s));
+    }
+  };
+  return { x, y, step };
+}
+
+const brain = { nodes: [], links: [], lay: null, t: 0, frame: 0, hover: -1, sig: "" };
+const FOLDER_COLOR = { wiki: "--ui", raw: "--gold", outputs: "--ok" };
+function brainDraw() {
+  const c = $("brain"), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !brain.sig) return; // not laid out yet: nothing to say, not even "empty"
+  const dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"), css = getComputedStyle(document.documentElement), color = (f) => css.getPropertyValue(FOLDER_COLOR[f] || "--ui").trim() || "#38d6ff";
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (!brain.nodes.length) { g.fillStyle = css.getPropertyValue("--dim").trim() || "#888"; g.font = "13px sans-serif"; g.textAlign = "center"; g.fillText("Aucune note dans le vault", w / 2, h / 2); return; }
+  const P = 16, X = (i) => P + ((brain.lay.x[i] + 1) / 2) * (w - 2 * P), Y = (i) => P + ((brain.lay.y[i] + 1) / 2) * (h - 2 * P);
+  const near = new Set(brain.hover < 0 ? [] : [brain.hover]);
+  brain.edges.forEach(([a, b]) => { if (a === brain.hover) near.add(b); if (b === brain.hover) near.add(a); });
+  g.lineWidth = 1;
+  brain.edges.forEach(([a, b]) => {
+    const hot = brain.hover >= 0 && (a === brain.hover || b === brain.hover);
+    g.strokeStyle = hot ? color("wiki") : "rgba(160,200,220,.28)"; g.globalAlpha = brain.hover >= 0 && !hot ? 0.3 : 1;
+    g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(b), Y(b)); g.stroke();
+  });
+  g.globalAlpha = 1;
+  brain.nodes.forEach((d, i) => {
+    g.fillStyle = color(d.folder); g.globalAlpha = brain.hover >= 0 && !near.has(i) ? 0.35 : 1;
+    g.beginPath(); g.arc(X(i), Y(i), 3 + 1.6 * Math.sqrt(d.n) + (i === brain.hover ? 2 : 0), 0, 7); g.fill();
+  });
+  g.globalAlpha = 1; g.font = "12px sans-serif"; g.textBaseline = "middle";
+  near.forEach((i) => { // names only for the point under the pointer and its neighbours: a label on each would hide the picture
+    const d = brain.nodes[i], tx = X(i), right = tx < w / 2, text = d.name.length > 28 ? d.name.slice(0, 27) + "…" : d.name;
+    g.textAlign = right ? "left" : "right"; g.fillStyle = css.getPropertyValue("--text").trim() || "#fff";
+    g.fillText(text, tx + (right ? 9 : -9), Y(i) - 9);
+  });
+}
+function brainRun() {
+  cancelAnimationFrame(brain.frame);
+  const fast = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  (function tick() {
+    for (let i = 0; i < (fast ? 400 : 2) && brain.t > 0.002; i++) { brain.lay.step(brain.t); brain.t *= 0.97; }
+    brainDraw();
+    if (brain.t > 0.002) brain.frame = requestAnimationFrame(tick);
+  })();
+}
+async function brainLoad() {
+  const info = $("brain-info");
+  let g; try { g = await get("/api/brain"); } catch (e) { g = null; }
+  if (!g || g.error || !g.nodes) { info.textContent = "Cerveau indisponible."; return; }
+  info.textContent = `${g.total} note${g.total > 1 ? "s" : ""} · ${g.links.length} lien${g.links.length > 1 ? "s" : ""}` + (g.total > g.nodes.length ? ` · ${g.nodes.length} affichées (les plus reliées)` : "");
+  $("brain").setAttribute("aria-label", `Graphe des notes du vault : ${info.textContent}`);
+  const sig = JSON.stringify([g.nodes.map((d) => d.id), g.links]);
+  if (sig === brain.sig) return brainDraw(); // nothing changed since the last look: keep the picture where it settled
+  Object.assign(brain, { sig, nodes: g.nodes, links: g.links, lay: forceLayout(g.nodes, g.links), t: 0.1, hover: -1 });
+  brain.edges = g.links.map(([a, b]) => [g.nodes.findIndex((d) => d.id === a), g.nodes.findIndex((d) => d.id === b)]);
+  brainRun();
+}
+(function brainLegend() { // colour is never the only clue: the folders are named
+  const box = $("brain-legend");
+  for (const f of Object.keys(FOLDER_COLOR)) { const s = el("span", "key"), dot = el("i"); dot.style.background = `var(${FOLDER_COLOR[f]})`; s.append(dot, f); box.append(s); }
+})();
+function brainPoint(e) {
+  if (!brain.lay) return;
+  const c = $("brain"), r = c.getBoundingClientRect(), P = 16, px = e.clientX - r.left, py = e.clientY - r.top;
+  let best = -1, bd = 22 * 22;
+  brain.nodes.forEach((d, i) => {
+    const dx = P + ((brain.lay.x[i] + 1) / 2) * (r.width - 2 * P) - px, dy = P + ((brain.lay.y[i] + 1) / 2) * (r.height - 2 * P) - py;
+    if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; }
+  });
+  if (best !== brain.hover) { brain.hover = best; brainDraw(); }
+}
+$("brain").onpointermove = $("brain").onpointerdown = brainPoint;
+$("brain").onpointerleave = () => { brain.hover = -1; brainDraw(); };
+addEventListener("resize", () => brain.lay && brainDraw());
+brainLoad(); setInterval(brainLoad, 300000);
 
 // Your useful links (links.py, ~/.jarvis-links.json) and the end of a log, read in the report viewer.
 async function showLog(id, title) {
@@ -1057,6 +1162,7 @@ function applyTheme(n) {
   orbImg.onerror = () => { orbImg.hidden = true; };  // GIF missing (web/orbs is not in git): the drawn sphere takes over
   orbImg.hidden = !T.gif; if (T.gif) orbImg.src = `/orbs/${T.gif}.gif`;
   try { localStorage.setItem("jarvis-theme", themeName); } catch (e) { /* private mode */ }
+  brainDraw(); // the folders' colours follow the theme
 }
 themeSel.onchange = () => applyTheme(themeSel.value);
 try { applyTheme(localStorage.getItem("jarvis-theme")); } catch (e) { applyTheme("hud"); }

@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import brain
 import github
 import journal
 import links
@@ -523,7 +524,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_json(journal.recent(m[1], m[2] or 100))
         routes = {"/api/status": status, "/api/skills": list_skills, "/api/outputs": list_outputs,
-                  "/api/lights": hue.status, "/api/network": network.scan, "/api/security": lambda: {**security.check(), "capture": sniff.status()}, "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
+                  "/api/lights": hue.status, "/api/network": network.scan, "/api/security": lambda: {**security.check(), "capture": sniff.status()}, "/api/brain": lambda: brain.graph(VAULT), "/api/home": home.status, "/api/prospects": lambda: restaus.summary() if restaus.DIR.exists() else {"error": "no repo"},
                   "/api/jobs": lambda: [{k: v for k, v in j.items() if k != "output"} for j in sorted(list(jobs.values()), key=lambda j: -j["started"])]}
         if path in routes:
             return self.send_json(routes[path]())
