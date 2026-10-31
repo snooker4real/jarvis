@@ -102,6 +102,14 @@ def network_cmd(text):
     return ("list",) if NETWORK.search(text) else None
 
 
+# Disk cleanup (scripts/clean-mac.sh): True | None. Needs the Mac, the disk or space: "nettoie le fichier" is not it.
+CLEAN = re.compile(r"\b(?:nettoi\w*|nettoy\w*|clean\w*)\b.*\b(?:mac|disque|ordi\w*)\b|\b(?:lib[èe]re|fais)\b.*\bplace\b.*\b(?:mac|disque|ordi\w*)\b", re.I)
+
+
+def clean_cmd(text):
+    return bool(CLEAN.search(text)) and not WRITING_ONLY.match(text) or None
+
+
 # Security check of the Mac (security.py): True | None. "écris un article sur la sécurité" is real work, not a check.
 SECURITY = re.compile(r"\bpare-?feu\b|\bfirewall\b|\bports? (?:sont |est )?ouverts?\b|\b(?:check|contr[ôo]le|v[ée]rifi\w*|audit\w*|scan\w*|analyse\w*|bilan)\b.*\bs[ée]curit[ée]\b", re.I)
 
