@@ -87,6 +87,7 @@ assert 'get("/api/network")' in html and 'post("/api/network", "{}")' in html an
 assert 'button.onclick = () => devices(true)' in html
 assert 'id="clean-btn"' in html and 'post("/api/clean", "{}")' in html  # the Nettoyer button
 assert 'KEY = "jarvis-layout"' in html and "resize:vertical" in html and 'class="grip"' not in html  # the grips are added by the script, one per movable panel
+assert ".center { position:sticky; top:14px; align-self:start;" in html  # on a computer the whole centre column is pinned, so no panel scrolls over the orb
 # the security panel: asked at load and every 5 minutes, the button posts a fresh check; the list of macOS's own listeners lives only in security.py
 assert "security(); setInterval(security, 60000);" in html and 'get("/api/security")' in html and 'post("/api/security", "{}")' in html and html.count("/api/security") == 2
 assert "SYSTEM_LISTENERS" not in html
