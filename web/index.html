@@ -54,12 +54,11 @@
   .chip.on { background:var(--ui); color:#001018; border-color:var(--ui); }
 
   .col { min-height:0; min-width:0; }
-  .col > .panel:not(.stage) { resize:vertical; overflow:auto; min-height:64px; } /* pull the corner: the height is kept */
   .grip { position:absolute; top:6px; right:8px; z-index:2; width:26px; height:26px; padding:0; border:0; background:none; color:var(--dim); font-size:16px; line-height:1; cursor:grab; touch-action:none; opacity:.55; }
   .grip:hover, .grip:focus-visible { opacity:1; color:var(--ui); }
   .panel.moving { opacity:.65; outline:1px dashed var(--ui); } .panel.moving .grip { cursor:grabbing; }
   .item { overflow-wrap:anywhere; }
-  .grow { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
+  .grow { flex:none; }
   * { scrollbar-width:thin; scrollbar-color:rgb(var(--ui-rgb) / .4) transparent; }
 
   /* The stage: the one place with real HUD furniture. */
@@ -131,7 +130,7 @@
   #air-dlg[open], #brain-dlg[open] { display:flex; flex-direction:column; align-items:center; gap:8px; }
   #air-dlg::backdrop, #brain-dlg::backdrop { background:rgb(var(--bg-rgb) / .8); backdrop-filter:blur(4px); }
   /* the picture fills the dialog without being cropped: its width is the room left in height times its own shape (--ar, set from the video) */
-  #alerts-panel { flex:none; max-height:175px; overflow-y:auto; }
+  #alerts-panel { flex:none; }
   #alerts .now { font-size:14px; } #alerts .now.warn { color:var(--warn, #ffb454); }
   #alerts .alog { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin-top:6px; font-size:12px; color:var(--dim); }
   #alerts .alog b { font:500 12px "JetBrains Mono", monospace; color:var(--dim); white-space:nowrap; } #alerts .alog span { overflow-wrap:anywhere; }
@@ -205,7 +204,6 @@
   @media (max-width: 1023px) {
     .app { padding-bottom:270px; }
     .stage { position:relative; height:auto; min-height:340px; }
-    .grow { overflow:visible; flex:none; }
   }
   @media (max-width: 600px) {
     .app { padding:calc(10px + env(safe-area-inset-top)) 10px calc(262px + env(safe-area-inset-bottom)); gap:10px; }
@@ -1252,25 +1250,20 @@ function applyTheme(n) {
   brainPaint(); // the folders' colours follow the theme
 }
 themeSel.onchange = () => applyTheme(themeSel.value);
-// Movable and resizable blocks: drag the grip (⠿) to move a panel, to another column too; pull its bottom corner to change its height; a double click on the grip gives the height back. The layout stays in this browser.
+// Movable blocks: drag the grip (⠿) to move a panel, to another column too. Every block shows all its content (no inner scroll). The layout stays in this browser.
 (() => {
   const cols = [...document.querySelectorAll("main > .col")], panels = [...document.querySelectorAll(".col > section.panel:not(.stage)")], KEY = "jarvis-layout";
   panels.forEach((p, i) => { p.dataset.k = "p" + i; });
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ order: cols.map((c) => [...c.children].map((x) => x.dataset.k).filter(Boolean)), h: Object.fromEntries(panels.filter((p) => p.style.height).map((p) => [p.dataset.k, p.style.height])) })); } catch (e) { /* private mode: the layout just does not stay */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ order: cols.map((c) => [...c.children].map((x) => x.dataset.k).filter(Boolean)) })); } catch (e) { /* private mode: the layout just does not stay */ } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && s.order.length === cols.length && s.order.flat().length === panels.length && s.order.flat().every((k) => panels.some((p) => p.dataset.k === k))) {
       s.order.forEach((keys, i) => keys.forEach((k) => cols[i].append(panels.find((p) => p.dataset.k === k))));
-      panels.forEach((p) => { if (s.h && s.h[p.dataset.k]) p.style.height = s.h[p.dataset.k]; });
     }
   } catch (e) { /* no saved layout, or one from an older page: the default stays */ }
-  let sizing = null;
-  document.addEventListener("pointerup", () => { if (sizing && sizing.style.height) save(); sizing = null; });
   for (const p of panels) {
-    const g = el("button", "grip", "⠿"); g.type = "button"; g.title = "Déplacer (double clic : taille d'origine)"; g.setAttribute("aria-label", "Déplacer le bloc");
+    const g = el("button", "grip", "⠿"); g.type = "button"; g.title = "Déplacer"; g.setAttribute("aria-label", "Déplacer le bloc");
     p.append(g);
-    p.addEventListener("pointerdown", (e) => { const r = p.getBoundingClientRect(); if (e.clientX > r.right - 22 && e.clientY > r.bottom - 22) sizing = p; });
-    g.ondblclick = () => { p.style.height = ""; save(); };
     g.onpointerdown = (e) => {
       e.preventDefault(); p.classList.add("moving");
       const move = (m) => { // on the document: moving the panel in the page would drop a capture held by the grip
