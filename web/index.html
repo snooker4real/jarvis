@@ -195,6 +195,8 @@
     .logo { justify-content:flex-start; }
     .bar { position:sticky; bottom:0; z-index:5; margin:0 -14px -14px; padding:12px 14px; background:var(--veil); border-top:1px solid var(--line); backdrop-filter:blur(8px); }
     .stage { height:calc(100vh - 465px); } /* room for the alerts panel under it */
+    .center { position:sticky; top:14px; align-self:start; max-height:calc(100vh - 100px); overflow-y:auto; scrollbar-width:none; } /* the whole centre column stays put: nothing scrolls over the orb, the side columns slide past it */
+    .center > .stage { position:relative; top:auto; }
   }
   @media (hover: none), (pointer: coarse) {
     .chip, #home button, #lights button, #lights select, #home select, .pcard .acts button, #air-on, #brain-big-btn { min-height:44px; }
