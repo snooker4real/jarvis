@@ -6,3 +6,4 @@ bin/
 IMG_*.JPG
 web/orbs/
 web/mediapipe/
+target/
