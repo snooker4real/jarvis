@@ -1,5 +1,13 @@
 import os
+import tempfile
 import time
+from pathlib import Path
+
+# a vault of its own with the one skill the tests name: they must not read the real one
+vault = Path(tempfile.mkdtemp())
+(vault / ".claude" / "skills" / "morning-brief").mkdir(parents=True)
+(vault / ".claude" / "skills" / "morning-brief" / "SKILL.md").write_text("---\ndescription: brief\n---\n")
+os.environ["JARVIS_VAULT"] = str(vault)
 
 os.environ["JARVIS_PG"] = "host=127.0.0.1 port=1 connect_timeout=1"  # nothing listens there: the tests must not write into the real history
 import server
