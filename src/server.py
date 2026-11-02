@@ -543,7 +543,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):
-        global silent
         if not self.guard():
             return self.send_json({"error": "forbidden"}, 403)
         try:
@@ -555,106 +554,133 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(size)
         try:
             if urlparse(self.path).path == "/api/voice":  # not startswith: /api/voices is the voice picker
-                text = voice().transcribe(body)
-                if not text:
-                    return self.send_json({"text": "", "say": "Je n'ai rien entendu."})
-                # hands-free: ignore speech unless it starts with the wake word or the conversation is still open (awake)
-                q = parse_qs(urlparse(self.path).query)
-                woke, request = router.strip_wake(text)
-                # strict (the always-on mic) always needs the name in the words: its detector also fires on TV and conversation
-                if (q.get("wake") == ["1"] or q.get("strict") == ["1"]) and not woke and q.get("awake") != ["1"]:
-                    return self.send_json({"ignored": True, "text": text})
-                if not request:
-                    if q.get("strict") == ["1"]:  # the always-on mic cannot answer a "yes?" and nobody listens to the next words
-                        return self.send_json({"ignored": True, "text": text})
-                    return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
-                return self.send_json({"text": text, **handle_text(request, q.get("strict") == ["1"])})
-            if self.path == "/api/tts":  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
-                say = json.loads(body or b"{}").get("text", "")[:400]
-                return self.send_json({"audio": base64.b64encode(speak(say)).decode()} if say and not silent else {})
-            if self.path == "/api/voices":  # the voice picker: only a name from the list
-                try:
-                    voices.choose(json.loads(body or b"{}").get("voice"))
-                except ValueError:
-                    return self.send_json({"error": "unknown voice"}, 400)
-                return self.send_json({"voices": voices.listing(), "current": voices.current()})
-            if self.path == "/api/silent":
-                silent = bool(json.loads(body or b"{}").get("on"))
-                return self.send_json({"silent": silent})
+                return self.post_voice(body)
             data = json.loads(body or b"{}")
-            if self.path == "/api/run":
-                skill = data.get("skill")
-                if skill and skill not in {s["name"] for s in list_skills()}:
-                    return self.send_json({"error": "unknown skill"}, 400)
-                prompt = skill_prompt(skill) if skill else data.get("prompt", "").strip()
-                if not prompt:
-                    return self.send_json({"error": "skill or prompt required"}, 400)
-                return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
-            if self.path == "/api/letter":  # writing in the air: one letter drawn by the fingertip
-                try:
-                    png = base64.b64decode(data.get("png") or "", validate=True)
-                except (ValueError, TypeError):
-                    png = b""
-                if not png.startswith(b"\x89PNG"):
-                    return self.send_json({"error": "png required"}, 400)
-                return self.send_json({"letter": read_letter(png)})
-            if self.path == "/api/read":  # a word, letters or digits shown to the camera: a photo of the picture
-                try:
-                    img = base64.b64decode(data.get("image") or "", validate=True)
-                except (ValueError, TypeError):
-                    img = b""
-                if not image_type(img):
-                    return self.send_json({"error": "png or jpeg required"}, 400)
-                return self.send_json({"text": read_text(img, image_type(img))})
-            if self.path == "/api/security":  # the "Vérifier maintenant" button
-                return self.send_json({**security.check(force=True), "capture": sniff.status()})
-            if self.path == "/api/clean":
-                return self.send_json(clean())
-            if self.path == "/api/network":  # the "Scanner" button
-                return self.send_json(network.scan(force=True))
-            if self.path == "/api/home":
-                dev, action, arg = data.get("device"), data.get("action"), data.get("arg")
-                if dev not in ("tv", "atv", "homepod", "shortcut") or (dev == "shortcut" and arg not in home.cfg().get("shortcuts", [])):
-                    return self.send_json({"error": "bad home request"}, 400)  # shortcuts: only the ones listed in the settings file
-                try:
-                    journal.action("home", f"{dev} {action} {arg if arg is not None else ''}".strip())
-                    return self.send_json({"say": home.do(dev, action, arg)})
-                except (KeyError, TypeError, ValueError):
-                    return self.send_json({"error": "bad home request"}, 400)
-            if self.path == "/api/light":
-                try:
-                    journal.action("light", f"room {data.get('room')} on={data.get('on')} level={data.get('level')} scene={data.get('scene')}")
-                    hue.apply(data.get("room"), data.get("on"), data.get("level"), data.get("scene"))
-                except (ValueError, KeyError, TypeError):
-                    return self.send_json({"error": "bad light request"}, 400)
-                return self.send_json(hue.status())
-            if self.path == "/api/prospect":
-                try:
-                    restaus.set_status(data.get("slug"), data.get("statut"))
-                except ValueError:
-                    return self.send_json({"error": "unknown prospect or status"}, 400)
-                journal.action("prospect", f"{data.get('slug')} -> {data.get('statut')}")
-                return self.send_json(restaus.summary())
-            if self.path == "/api/say":
-                job = jobs.get(data.get("job"))
-                if not job or job["status"] == "running":
-                    return self.send_json({"error": "no finished job"}, 400)
-                if job["announced"]:
-                    return self.send_json({"already": True})
-                job["announced"] = True  # before speaking: two devices polling must not both announce
-                say = summary(job)
-                try:
-                    audio = {} if silent else {"audio": base64.b64encode(speak(say)).decode()}
-                except Exception:
-                    job["announced"] = False  # the voice failed: let the next poll try again instead of losing the announcement
-                    raise
-                return self.send_json({"say": say, **audio})
-            if self.path == "/api/ask":
-                text = data.get("text", "").strip()
-                return self.send_json(handle_text(text) if text else {"error": "text required"}, 200 if text else 400)
-            self.send_json({"error": "not found"}, 404)
+            route = self.POST_ROUTES.get(self.path)
+            return getattr(self, route)(data) if route else self.send_json({"error": "not found"}, 404)
         except Exception as e:
             self.send_json({"error": str(e)}, 500)
+
+    def post_voice(self, body):
+        text = voice().transcribe(body)
+        if not text:
+            return self.send_json({"text": "", "say": "Je n'ai rien entendu."})
+        # hands-free: ignore speech unless it starts with the wake word or the conversation is still open (awake)
+        q = parse_qs(urlparse(self.path).query)
+        woke, request = router.strip_wake(text)
+        # strict (the always-on mic) always needs the name in the words: its detector also fires on TV and conversation
+        if (q.get("wake") == ["1"] or q.get("strict") == ["1"]) and not woke and q.get("awake") != ["1"]:
+            return self.send_json({"ignored": True, "text": text})
+        if not request:
+            if q.get("strict") == ["1"]:  # the always-on mic cannot answer a "yes?" and nobody listens to the next words
+                return self.send_json({"ignored": True, "text": text})
+            return self.send_json({"text": text, "say": "Oui, monsieur ?", "listening": True})
+        return self.send_json({"text": text, **handle_text(request, q.get("strict") == ["1"])})
+
+    def post_tts(self, data):  # the text goes out first, the voice follows: the answer shows without waiting for the synthesis
+        say = data.get("text", "")[:400]
+        return self.send_json({"audio": base64.b64encode(speak(say)).decode()} if say and not silent else {})
+
+    def post_voices(self, data):  # the voice picker: only a name from the list
+        try:
+            voices.choose(data.get("voice"))
+        except ValueError:
+            return self.send_json({"error": "unknown voice"}, 400)
+        return self.send_json({"voices": voices.listing(), "current": voices.current()})
+
+    def post_silent(self, data):
+        global silent
+        silent = bool(data.get("on"))
+        return self.send_json({"silent": silent})
+
+    def post_run(self, data):
+        skill = data.get("skill")
+        if skill and skill not in {s["name"] for s in list_skills()}:
+            return self.send_json({"error": "unknown skill"}, 400)
+        prompt = skill_prompt(skill) if skill else data.get("prompt", "").strip()
+        if not prompt:
+            return self.send_json({"error": "skill or prompt required"}, 400)
+        return self.send_json({"job": start_job(skill or prompt[:60], prompt)})
+
+    def post_letter(self, data):  # writing in the air: one letter drawn by the fingertip
+        try:
+            png = base64.b64decode(data.get("png") or "", validate=True)
+        except (ValueError, TypeError):
+            png = b""
+        if not png.startswith(b"\x89PNG"):
+            return self.send_json({"error": "png required"}, 400)
+        return self.send_json({"letter": read_letter(png)})
+
+    def post_read(self, data):  # a word, letters or digits shown to the camera: a photo of the picture
+        try:
+            img = base64.b64decode(data.get("image") or "", validate=True)
+        except (ValueError, TypeError):
+            img = b""
+        if not image_type(img):
+            return self.send_json({"error": "png or jpeg required"}, 400)
+        return self.send_json({"text": read_text(img, image_type(img))})
+
+    def post_security(self, data):  # the "Vérifier maintenant" button
+        return self.send_json({**security.check(force=True), "capture": sniff.status()})
+
+    def post_clean(self, data):
+        return self.send_json(clean())
+
+    def post_network(self, data):  # the "Scanner" button
+        return self.send_json(network.scan(force=True))
+
+    def post_home(self, data):
+        dev, action, arg = data.get("device"), data.get("action"), data.get("arg")
+        if dev not in ("tv", "atv", "homepod", "shortcut") or (dev == "shortcut" and arg not in home.cfg().get("shortcuts", [])):
+            return self.send_json({"error": "bad home request"}, 400)  # shortcuts: only the ones listed in the settings file
+        try:
+            journal.action("home", f"{dev} {action} {arg if arg is not None else ''}".strip())
+            return self.send_json({"say": home.do(dev, action, arg)})
+        except (KeyError, TypeError, ValueError):
+            return self.send_json({"error": "bad home request"}, 400)
+
+    def post_light(self, data):
+        try:
+            journal.action("light", f"room {data.get('room')} on={data.get('on')} level={data.get('level')} scene={data.get('scene')}")
+            hue.apply(data.get("room"), data.get("on"), data.get("level"), data.get("scene"))
+        except (ValueError, KeyError, TypeError):
+            return self.send_json({"error": "bad light request"}, 400)
+        return self.send_json(hue.status())
+
+    def post_prospect(self, data):
+        try:
+            restaus.set_status(data.get("slug"), data.get("statut"))
+        except ValueError:
+            return self.send_json({"error": "unknown prospect or status"}, 400)
+        journal.action("prospect", f"{data.get('slug')} -> {data.get('statut')}")
+        return self.send_json(restaus.summary())
+
+    def post_say(self, data):
+        job = jobs.get(data.get("job"))
+        if not job or job["status"] == "running":
+            return self.send_json({"error": "no finished job"}, 400)
+        if job["announced"]:
+            return self.send_json({"already": True})
+        job["announced"] = True  # before speaking: two devices polling must not both announce
+        say = summary(job)
+        try:
+            audio = {} if silent else {"audio": base64.b64encode(speak(say)).decode()}
+        except Exception:
+            job["announced"] = False  # the voice failed: let the next poll try again instead of losing the announcement
+            raise
+        return self.send_json({"say": say, **audio})
+
+    def post_ask(self, data):
+        text = data.get("text", "").strip()
+        return self.send_json(handle_text(text) if text else {"error": "text required"}, 200 if text else 400)
+
+    POST_ROUTES = {
+        "/api/tts": "post_tts", "/api/voices": "post_voices", "/api/silent": "post_silent",
+        "/api/run": "post_run", "/api/letter": "post_letter", "/api/read": "post_read",
+        "/api/security": "post_security", "/api/clean": "post_clean", "/api/network": "post_network",
+        "/api/home": "post_home", "/api/light": "post_light", "/api/prospect": "post_prospect",
+        "/api/say": "post_say", "/api/ask": "post_ask",
+    }
 
 
 class RemoteHandler(Handler):
