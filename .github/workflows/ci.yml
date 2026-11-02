@@ -5,9 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: macos-latest # les tests touchent launchd, iCloud et le réseau local
+    runs-on: macos-latest # les tests touchent launchd et le réseau local
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -15,4 +18,11 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements.txt
+      # backup et journal ont besoin d'un vrai Postgres (ils créent leur propre base de test)
+      - run: |
+          brew install postgresql@16
+          brew services start postgresql@16
+          export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+          for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
+          echo "PATH=$PATH" >> "$GITHUB_ENV"
       - run: sh scripts/run_tests.sh
