@@ -1,3 +1,6 @@
+import home
+
+home.app_names = lambda: ["Canal+", "Plex", "Crunchyroll", "Arte", "Netflix", "Spotify", "Disney+"]  # the box's app list, not the one cached on this machine
 from router import ALIASES, agenda_day, classify, open_target, parse, rule_match, strip_wake, system_command
 
 assert open_target("Jarvis, j'aimerais que tu ouvres Discord sur l'écran du haut.") == "discord"
