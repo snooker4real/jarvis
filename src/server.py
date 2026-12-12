@@ -26,6 +26,7 @@ import icloud
 import network
 import security
 import sniff
+import providers
 import quick
 import restaus
 import router
@@ -34,7 +35,7 @@ import voices
 
 ROOT = Path(__file__).parent.parent  # src/ sits one level under the project root
 VAULT = Path(os.environ.get("JARVIS_VAULT", Path.home() / "Documents" / "Jarvis Vault"))
-ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex
+ENGINE = os.environ.get("JARVIS_ENGINE", "claude")  # claude | codex | openai (any OpenAI-compatible endpoint: Ollama, MLX, OpenRouter, Omniroute… see providers.py)
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 REMOTE_HOST = os.environ.get("JARVIS_HOST")  # e.g. the Tailscale name when exposed with `tailscale serve`
@@ -115,6 +116,8 @@ quick_worker = quick.Quick(VAULT)
 
 
 def ask_quick(prompt):
+    if ENGINE == "openai":
+        return providers.ask(prompt if isinstance(prompt, str) else prompt[-1]["text"])
     if ENGINE == "codex":
         return subprocess.run(["codex", "exec", prompt], cwd=VAULT, capture_output=True, text=True, timeout=120).stdout
     return quick_worker.ask(prompt)
@@ -130,6 +133,8 @@ READ = ("Cette photo vient d'une caméra. Recopie exactement les lettres, mots o
 
 def ask_image(img, media_type, prompt):
     """One question about one picture, to the warm Haiku process."""
+    if ENGINE == "openai":  # needs a vision-capable model (llava, qwen2-vl…)
+        return providers.ask_image(img, media_type, prompt)
     if ENGINE == "codex":  # shortcut: `codex exec` takes text only; a picture needs the Haiku process
         return ""
     return ask_quick([{"type": "image", "source": {"type": "base64", "media_type": media_type, "data": base64.b64encode(img).decode()}},
@@ -185,9 +190,15 @@ def start_job(label, prompt, extra=()):
         try:
             if label in ICLOUD_SKILLS:
                 icloud.collect(VAULT, ICLOUD_SKILLS[label])
-            p = subprocess.run(work_cmd(prompt, extra, tools_for(label, prompt)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
-            out = (p.stdout or p.stderr)[-4000:]
-            jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
+            if ENGINE == "openai":  # no tool use: the skill text is injected, the model answers in chat only
+                skill_file = VAULT / ".claude" / "skills" / label / "SKILL.md"
+                instructions = skill_file.read_text() if skill_file.exists() else ""
+                out = providers.ask((instructions + "\n\n" + prompt).strip())[-4000:]
+                jobs[job_id].update(status="done", output=out)
+            else:
+                p = subprocess.run(work_cmd(prompt, extra, tools_for(label, prompt)), cwd=VAULT, capture_output=True, text=True, timeout=1800)
+                out = (p.stdout or p.stderr)[-4000:]
+                jobs[job_id].update(status="done" if p.returncode == 0 else "error", output=out)
             if d := draft_info(out):
                 pending = {"draft": d[0], "to": d[1], "subject": d[2], "label": label, "t": time.time()}
         except Exception as e:  # timeout or missing CLI: surface it in the jobs panel

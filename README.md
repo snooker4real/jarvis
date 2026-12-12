@@ -134,7 +134,10 @@ Useful options:
 | Variable | Meaning |
 |---|---|
 | `JARVIS_VAULT` | Vault path (default `~/Documents/Jarvis Vault`) |
-| `JARVIS_ENGINE` | `claude` (default) or `codex` |
+| `JARVIS_ENGINE` | `claude` (default), `codex`, or `openai` (any OpenAI-compatible endpoint, see below) |
+| `JARVIS_AI_BASE_URL` | Endpoint for `openai` engine (default Ollama `http://127.0.0.1:11434/v1`) |
+| `JARVIS_AI_MODEL` | Model name for `openai` engine (required there) |
+| `JARVIS_AI_API_KEY` | Key for hosted endpoints only; local servers ignore it |
 | `JARVIS_PORT` | Port (default `8765`) |
 | `JARVIS_HOST` | Your Tailscale name: opens the phone port |
 | `JARVIS_REMOTE_PORT` | The phone port (default `8766`); point `tailscale serve` at it |
@@ -154,6 +157,66 @@ JARVIS_HOST=my-mac.my-tailnet.ts.net ./scripts/install-services.sh   # JARVIS_HO
 Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `scripts/setup.sh` installs the exact versions in `requirements.lock`; after changing `requirements.txt`, refresh it with `.venv/bin/pip freeze > requirements.lock` and keep its two header lines.
 
 Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
+
+## Obsidian integration
+
+Jarvis treats an Obsidian vault as its memory. There are two pieces:
+
+1. **The vault (Markdown files).** Jarvis reads and writes plain `.md` files
+   in three folders: `raw/` (captures, never deleted), `wiki/` (one topic
+   per note, linked with `[[...]]`), `outputs/` (briefs and reports Jarvis
+   delivers, dated `AAAA-MM-JJ-<sujet>.md`). The `[[links]]` between notes
+   feed the **Cerveau** graph panel. `vault-template/` ships this structure
+   with three fictional demo notes; `scripts/setup.sh` copies it to
+   `~/Documents/Jarvis Vault` (override with `JARVIS_VAULT=/path/to/vault`
+   to plug in your own vault — keep the three folders, or start from the
+   template and move your notes in). Skills live in `.claude/skills/` inside
+   the vault; jobs may never edit `.claude/`, `CLAUDE.md` or `.obsidian/`.
+2. **The Obsidian plugin** (`obsidian-plugin/`). A small community plugin
+   that embeds the Jarvis dashboard in an iframe inside Obsidian and talks
+   to the local server (`http://127.0.0.1:8765` on the Mac; on iPhone, your
+   Tailscale HTTPS name + the secret token `setup.sh` writes into the
+   plugin). Install: run `scripts/setup.sh` (it copies the plugin into the
+   vault), open the vault in Obsidian, enable community plugins, enable
+   **Jarvis**. No Obsidian Sync or account is required; the vault is just
+   files on your disk, and nothing leaves the machine except the AI calls
+   you configure below.
+
+Example prompts that work on the vault: *"ingère cette idée dans le coffre"*,
+*"qu'est-ce que je sais sur <sujet> ?"*, *"fais-moi le brief du matin"* —
+results land as new notes in `outputs/`, visible immediately in Obsidian.
+
+## AI providers: Claude, routers, or fully local
+
+By default Jarvis uses the **Claude Code CLI** (`claude -p`, logged into your
+Claude account): a warm Haiku process for quick answers, full tool-using
+jobs for skills. `JARVIS_ENGINE=codex` swaps in the Codex CLI.
+
+`JARVIS_ENGINE=openai` switches quick answers, image reading and jobs to
+**any OpenAI-compatible chat endpoint** — local servers and AI routers
+alike (see `.env.example`):
+
+```bash
+# Fully local with Ollama
+ollama serve && ollama pull llama3.1
+JARVIS_ENGINE=openai JARVIS_AI_MODEL=llama3.1 .venv/bin/python src/server.py
+
+# Fully local on Apple Silicon with MLX
+pip install mlx-lm && python -m mlx_lm.server --model mlx-community/Qwen2.5-7B-Instruct-4bit
+JARVIS_ENGINE=openai JARVIS_AI_BASE_URL=http://127.0.0.1:8080/v1 \
+  JARVIS_AI_MODEL=mlx-community/Qwen2.5-7B-Instruct-4bit .venv/bin/python src/server.py
+
+# A router/gateway (OpenRouter, Omniroute, …): one key, many models
+JARVIS_ENGINE=openai JARVIS_AI_BASE_URL=https://openrouter.ai/api/v1 \
+  JARVIS_AI_MODEL=anthropic/claude-sonnet-4 JARVIS_AI_API_KEY=sk-or-… \
+  .venv/bin/python src/server.py
+```
+
+Honest limit: with the `openai` engine there is no tool use — skill jobs
+run as plain chat with the skill instructions injected, so they cannot read
+mail, browse the web or write notes by themselves. Quick questions, routing
+and image reading (vision model required) work the same. Speech
+(faster-whisper + Kokoro) is always local, whatever the engine.
 
 ## Tests
 
