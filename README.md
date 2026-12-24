@@ -2,6 +2,8 @@
 
 > *Just A Rather Very Intelligent System.* A French-speaking assistant with a Stark-style HUD, an Obsidian memory vault, fully local speech, and a dry British butler's sense of humour.
 
+**Version 0.1.0** — the canonical version lives in [`VERSION`](VERSION) and follows [Semantic Versioning](https://semver.org/). CI installs the exact dependency set from `requirements.lock`, audits it with `pip-audit`, and Dependabot proposes weekly Python and GitHub Actions updates.
+
 ![Dashboard with a morning brief, live system gauges and a chart](docs/dashboard.png)
 
 ![Idle state: hologram core wrapped in live CPU / RAM / disk rings](docs/hologram.png)
