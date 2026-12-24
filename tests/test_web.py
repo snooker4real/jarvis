@@ -144,6 +144,9 @@ assert r.returncode == 0, r.stderr
 # the dialog is opened by its button only, has one tab per view, and the sphere stops turning when it closes (Escape included)
 assert 'id="brain-dlg"' in html and '$("brain-big-btn").onclick' in html and 'for (const v of Object.keys(VIEWS))' in html and '$("brain-dlg").onclose = () => cancelAnimationFrame(brain.spin)' in html
 assert html.count("prefers-reduced-motion: reduce") >= 3 and 'brain.view !== "cristal"' in html
+# motion/radius tokens keep the HUD coherent; reduced-motion also neutralises transitions and smooth scrolling
+assert all(token in html for token in ("--radius:", "--radius-pill:", "--motion-fast:", "--motion:", "--motion-slow:", "--ease:"))
+assert "transition-duration:.01ms !important" in html and "scroll-behavior:auto !important" in html
 # the panel is loaded at start and every 5 minutes, asks one route, and draws names with fillText (never as HTML: note names are not ours)
 assert "brainLoad(); setInterval(brainLoad, 300000);" in html and html.count("/api/brain") == 1
 assert "innerHTML" not in html.split("function brainDraw")[1].split("// Your useful links")[0]
