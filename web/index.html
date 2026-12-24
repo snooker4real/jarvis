@@ -19,7 +19,8 @@
   :root { --ui-rgb: 56 214 255; --bg-rgb: 3 11 20; --glow-rgb: 10 35 56; --ui: rgb(var(--ui-rgb)); --bg: rgb(var(--bg-rgb)); --panel: rgb(var(--bg-rgb) / .72);
           --veil: rgb(var(--bg-rgb) / .95); --line: rgb(var(--ui-rgb) / .22); --line-hi: rgb(var(--ui-rgb) / .55); --wash: rgb(var(--ui-rgb) / .06);
           --text:#d6f2ff; --dim: color-mix(in srgb, var(--text) 62%, var(--bg)); --gold:#ffb347; --ok:#4ade80; --err:#ff6b6b;
-          --sans: "Jura", "Avenir Next", ui-sans-serif, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+          --sans: "Jura", "Avenir Next", ui-sans-serif, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+          --radius:6px; --radius-pill:99px; --motion-fast:150ms; --motion:220ms; --motion-slow:700ms; --ease:cubic-bezier(.22,1,.36,1); }
   * { box-sizing:border-box; }
   html, body { margin:0; min-height:100%; }
   html { overflow-x:hidden; background:var(--bg); } /* the colour behind the notch and the rubber-band scroll: never white */ body { overflow-x:clip; } /* clip, not hidden: hidden would make body a scroll container and break every sticky element */
@@ -31,7 +32,7 @@
   .app { position:relative; display:grid; min-height:100vh; grid-template-rows:auto auto 1fr auto auto; gap:14px; padding:calc(14px + env(safe-area-inset-top)) 14px 14px; }
 
   /* Side panels stay quiet: a wash and a hairline. Only the stage gets brackets, scan and glow. */
-  .panel { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:14px 16px; }
+  .panel { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
   h2 { display:flex; align-items:center; gap:9px; margin:0 0 12px; font:500 15px/1.2 var(--sans); letter-spacing:.03em; color:var(--ui); }
   h2 .e { display:grid; place-items:center; flex:none; width:26px; height:26px; font-style:normal; font-size:14px; line-height:1; border-radius:50%; border:1px solid var(--line-hi);
           background:radial-gradient(circle, rgb(var(--ui-rgb) / .18), rgb(var(--ui-rgb) / .03)); } /* same round chip as the quick-command orbs: colour emoji stay inside the HUD's language */
@@ -45,10 +46,10 @@
   .clock small { display:block; margin-top:2px; font:500 13px var(--sans); letter-spacing:.08em; color:var(--dim); }
   .right { font:500 13px var(--sans); }
   #engine { color:var(--dim); }
-  #online { display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border:1px solid var(--line); border-radius:99px; }
+  #online { display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border:1px solid var(--line); border-radius:var(--radius-pill); }
   #online::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 8px currentColor; }
   #online.on { color:var(--ok); border-color:rgb(74 222 128 / .5); } #online.off { color:var(--err); border-color:rgb(255 107 107 / .5); }
-  .chip { cursor:pointer; min-height:34px; background:none; border:1px solid var(--line); border-radius:99px; padding:5px 12px; transition:border-color .15s, background .15s; }
+  .chip { cursor:pointer; min-height:34px; background:none; border:1px solid var(--line); border-radius:var(--radius-pill); padding:5px 12px; transition:border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease); }
   .chip:hover { border-color:var(--line-hi); background:var(--wash); }
   select.chip { appearance:none; color:var(--ui); } select.chip option { background:var(--bg); color:var(--text); }
   .chip.on { background:var(--ui); color:#001018; border-color:var(--ui); }
@@ -112,7 +113,7 @@
   .orb { flex:none; width:84px; background:none; border:0; cursor:pointer; text-align:center; padding:0; }
   .orb i { display:grid; place-items:center; width:52px; height:52px; margin:0 auto 6px; border-radius:50%; color:var(--ui);
            border:1px solid var(--line-hi); background:radial-gradient(circle, rgb(var(--ui-rgb) / .18), rgb(var(--ui-rgb) / .03));
-           transition:transform .18s, box-shadow .18s, border-color .18s; }
+           transition:transform var(--motion) var(--ease), box-shadow var(--motion) var(--ease), border-color var(--motion) var(--ease); }
   .orb i svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
   .orb:hover i, .orb:focus-visible i { transform:scale(1.08); border-color:var(--ui); box-shadow:0 0 22px rgb(var(--ui-rgb) / .55); }
   .orb span { display:block; font:500 13px/1.2 var(--sans); color:var(--dim); overflow-wrap:anywhere; }
@@ -134,23 +135,23 @@
   #alerts .now { font-size:14px; } #alerts .now.warn { color:var(--warn, #ffb454); }
   #alerts .alog { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin-top:6px; font-size:12px; color:var(--dim); }
   #alerts .alog b { font:500 12px "JetBrains Mono", monospace; color:var(--dim); white-space:nowrap; } #alerts .alog span { overflow-wrap:anywhere; }
-  #brain { display:block; width:100%; height:260px; touch-action:pan-y; cursor:crosshair; border:1px solid var(--line); border-radius:6px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
+  #brain { display:block; width:100%; height:260px; touch-action:pan-y; cursor:crosshair; border:1px solid var(--line); border-radius:var(--radius); background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
   #brain-dlg[open] { align-items:stretch; }
-  #brain-big { flex:1; min-height:0; width:100%; touch-action:none; cursor:crosshair; border:1px solid var(--line); border-radius:6px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
+  #brain-big { flex:1; min-height:0; width:100%; touch-action:none; cursor:crosshair; border:1px solid var(--line); border-radius:var(--radius); background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow-rgb) / .6), transparent 75%); }
   #brain-dlg .acts { margin-top:0; } #brain-dlg .acts button { min-height:44px; font-size:15px; padding:6px 18px; } #brain-tabs button[aria-pressed="true"] { border-color:var(--ui); color:var(--ui); }
   #brain-dlg .air-state { margin:0; font-size:14px; } #brain-dlg .legend { margin:0; }
   #brain-legend { margin:6px 0 0; } #brain-legend i { width:9px; height:9px; border:0; border-radius:50%; }
-  #air { position:relative; flex:none; aspect-ratio:var(--ar, 1.333); width:min(100%, calc((100dvh - 210px) * var(--ar, 1.333))); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  #air { position:relative; flex:none; aspect-ratio:var(--ar, 1.333); width:min(100%, calc((100dvh - 210px) * var(--ar, 1.333))); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; }
   #air video, #air canvas { position:absolute; inset:0; width:100%; height:100%; }
   #air video { transform:scaleX(-1); opacity:.7; } /* a mirror: the hand moves the way the user sees it */
   .air-state { font-size:13px; color:var(--dim); margin-top:6px; }
   #air-dlg .air-state { margin:0; font-size:15px; }
   .air-text { display:block; min-height:1.4em; max-width:100%; overflow-wrap:anywhere; font:600 22px "JetBrains Mono", monospace; letter-spacing:.08em; }
-  #air-on, #air-acts button, #brain-big-btn, #brain-dlg .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; }
+  #air-on, #air-acts button, #brain-big-btn, #brain-dlg .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:var(--radius-pill); padding:4px 12px; cursor:pointer; }
   #air-dlg #air-acts { margin-top:0; }
   #air-dlg #air-acts button { min-height:44px; font-size:15px; padding:6px 20px; }
   #air-on:hover, #air-acts button:hover, #brain-big-btn:hover, #brain-dlg .acts button:hover { border-color:var(--line-hi); background:var(--wash); }
-  #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:99px; padding:4px 12px; cursor:pointer; transition:border-color .15s, background .15s; }
+  #home button, #lights button, #lights select, #home select, .pcard .acts button { min-height:32px; font-size:13px; background:none; border:1px solid var(--line); border-radius:var(--radius-pill); padding:4px 12px; cursor:pointer; transition:border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease); }
   #home button:hover, #lights button:hover, .pcard .acts button:hover { border-color:var(--line-hi); background:var(--wash); }
   #lights select, #home select { color:var(--ui); } #lights select option, #home select option { background:var(--bg); color:var(--text); }
   .pcard a { color:var(--ui); } .pcard.done .nm { text-decoration:line-through; color:var(--dim); }
@@ -160,7 +161,7 @@
   #viewerPanel { position:absolute; inset:16px 16px 60px; background:var(--veil); z-index:3; overflow:auto; }
   #viewerPanel.hidden { display:none; }
   .vhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; } .vhead h2 { margin:0; }
-  .vhead button { min-height:34px; min-width:34px; background:none; border:1px solid var(--line); border-radius:6px; padding:2px 10px; cursor:pointer; } .vhead button:hover { border-color:var(--line-hi); }
+  .vhead button { min-height:34px; min-width:34px; background:none; border:1px solid var(--line); border-radius:var(--radius); padding:2px 10px; cursor:pointer; } .vhead button:hover { border-color:var(--line-hi); }
   #viewer h1, #viewer h2, #viewer h3 { margin:.9em 0 .35em; letter-spacing:.02em; color:var(--ui); font-family:var(--sans); }
   #viewer h1 { font-size:22px; } #viewer h2 { font-size:18px; } #viewer h3 { font-size:16px; }
   #viewer { overflow-wrap:anywhere; min-width:0; max-width:78ch; line-height:1.6; }
@@ -173,12 +174,12 @@
   .chart text { fill:var(--dim); font:11px var(--mono); } .chart .t { fill:var(--text); font:500 13px var(--sans); }
 
   /* Footer: voice is the primary action, typing and hands-free are secondary. */
-  #ask input { flex:1; min-width:0; min-height:46px; font-size:16px; background:var(--wash); border:1px solid var(--line); border-radius:6px; padding:10px 14px; }
+  #ask input { flex:1; min-width:0; min-height:46px; font-size:16px; background:var(--wash); border:1px solid var(--line); border-radius:var(--radius); padding:10px 14px; }
   #ask input:focus { border-color:var(--ui); outline:0; box-shadow:0 0 0 3px rgb(var(--ui-rgb) / .2); }
-  #ask button, #session { min-height:46px; cursor:pointer; background:var(--wash); border:1px solid var(--line); border-radius:6px; padding:10px 16px; transition:border-color .15s, background .15s; }
+  #ask button, #session { min-height:46px; cursor:pointer; background:var(--wash); border:1px solid var(--line); border-radius:var(--radius); padding:10px 16px; transition:border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease); }
   #ask button:hover, #session:hover { border-color:var(--line-hi); background:rgb(var(--ui-rgb) / .12); }
-  #mic { display:flex; align-items:center; justify-content:center; gap:14px; min-height:62px; cursor:pointer; padding:12px 28px; border-radius:99px; background:rgb(var(--ui-rgb) / .12); border:1px solid var(--ui);
-         font:700 16px/1.1 var(--sans); letter-spacing:.2em; color:#fff; box-shadow:0 0 26px rgb(var(--ui-rgb) / .3), inset 0 0 18px rgb(var(--ui-rgb) / .16); transition:box-shadow .2s; }
+  #mic { display:flex; align-items:center; justify-content:center; gap:14px; min-height:62px; cursor:pointer; padding:12px 28px; border-radius:var(--radius-pill); background:rgb(var(--ui-rgb) / .12); border:1px solid var(--ui);
+         font:700 16px/1.1 var(--sans); letter-spacing:.2em; color:#fff; box-shadow:0 0 26px rgb(var(--ui-rgb) / .3), inset 0 0 18px rgb(var(--ui-rgb) / .16); transition:box-shadow var(--motion) var(--ease); }
   #mic:hover { box-shadow:0 0 36px rgb(var(--ui-rgb) / .5), inset 0 0 18px rgb(var(--ui-rgb) / .22); }
   #mic svg { flex:none; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   #mic span { text-align:left; } #mic small { display:block; margin-top:4px; font:400 12px var(--mono); letter-spacing:.06em; color:var(--dim); }
@@ -187,8 +188,8 @@
 
   /* Opening sequence: the stage is scanned first, then the panels come in. Opacity only, once. */
   @keyframes appear { from { opacity:0; } }
-  .panel:not(.stage), .dock, .days { animation:appear .7s ease-out .5s both; }
-  .stage #core, .stage .hud { animation:appear .9s ease-out both; }
+  .panel:not(.stage), .dock, .days { animation:appear var(--motion-slow) var(--ease) .5s both; }
+  .stage #core, .stage .hud { animation:appear var(--motion-slow) var(--ease) both; }
 
   @media (min-width: 1024px) {
     .logo { justify-content:flex-start; }
@@ -223,7 +224,7 @@
     #mic { padding:12px 18px; letter-spacing:.14em; font-size:15px; }
     #ask button, #session { padding:10px 10px; font-size:14px; }
   }
-  @media (prefers-reduced-motion: reduce) { .s-running, #mic.rec, #session.rec, .scan, .panel, .dock, .days, .stage #core, .stage .hud { animation:none; } .scan { display:none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } .scan { display:none; } }
 </style>
 </head>
 <body>
