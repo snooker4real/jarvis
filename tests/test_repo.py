@@ -42,4 +42,14 @@ for img in re.findall(r"docs/[\w/.-]+\.png", readme):
     assert (root / img).is_file(), img
 themes = re.findall(r"^  ([\wéèêîôûàç]+): \{ ui:", (root / "web" / "index.html").read_text(), re.M)
 assert len(themes) == 8 and all(f"**{t}**" in readme for t in themes), themes
+# maintenance stays reproducible: one semver, CI installs/audits the lock, Dependabot watches Python and Actions
+version = (root / "VERSION").read_text().strip()
+assert re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version), version
+assert f"**Version {version}**" in readme
+ci = (root / ".github" / "workflows" / "ci.yml").read_text()
+assert "pip install -r requirements.lock" in ci and "pip install -r requirements.txt" not in ci
+assert "cache-dependency-path: requirements.lock" in ci
+assert "pip-audit --requirement requirements.lock --strict --no-deps --disable-pip" in ci
+dependabot = (root / ".github" / "dependabot.yml").read_text()
+assert "package-ecosystem: pip" in dependabot and "package-ecosystem: github-actions" in dependabot
 print("repo ok")
