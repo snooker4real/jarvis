@@ -2,7 +2,7 @@
 
 > *Just A Rather Very Intelligent System.* A French-speaking assistant with a Stark-style HUD, an Obsidian memory vault, fully local speech, and a dry British butler's sense of humour.
 
-**Version 0.1.1** — the canonical version lives in [`VERSION`](VERSION) and follows [Semantic Versioning](https://semver.org/). CI installs the exact dependency set from `requirements-lock.txt`, audits it with `pip-audit`, and Dependabot proposes weekly Python and GitHub Actions updates.
+**Version 0.1.2** — the canonical version lives in [`VERSION`](VERSION) and follows [Semantic Versioning](https://semver.org/). CI installs the exact dependency set from `requirements-lock.txt`, audits it with `pip-audit`, and Dependabot proposes weekly Python and GitHub Actions updates.
 
 ![Dashboard with a morning brief, live system gauges and a chart](docs/dashboard.png)
 
@@ -164,7 +164,7 @@ python3.13 -m venv /tmp/jarvis-lock-venv
 /tmp/jarvis-lock-venv/bin/pip freeze > /tmp/jarvis-lock.txt
 ```
 
-Then restore the two header lines, check every non-comment line is an exact `name==version` pin, and verify each package named in `requirements.txt` is present in `requirements-lock.txt` before committing. Dependabot watches `requirements-lock.txt` because it is a standard pip requirements file.
+Then restore the two header lines, check every non-comment line is an exact `name==version` pin, and verify each package named in `requirements.txt` is present in `requirements-lock.txt` before committing. Dependabot watches `requirements-lock.txt` because it is a standard pip requirements file. `requirements.lock` is a byte-identical mirror kept only because `.github/workflows/ci.yml` still references that name; a test fails if the two drift, and the mirror goes away once ci.yml names `requirements-lock.txt`.
 
 Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
 
