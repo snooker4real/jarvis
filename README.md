@@ -2,7 +2,7 @@
 
 > *Just A Rather Very Intelligent System.* A French-speaking assistant with a Stark-style HUD, an Obsidian memory vault, fully local speech, and a dry British butler's sense of humour.
 
-**Version 0.1.0** — the canonical version lives in [`VERSION`](VERSION) and follows [Semantic Versioning](https://semver.org/). CI installs the exact dependency set from `requirements.lock`, audits it with `pip-audit`, and Dependabot proposes weekly Python and GitHub Actions updates.
+**Version 0.1.1** — the canonical version lives in [`VERSION`](VERSION) and follows [Semantic Versioning](https://semver.org/). CI installs the exact dependency set from `requirements-lock.txt`, audits it with `pip-audit`, and Dependabot proposes weekly Python and GitHub Actions updates.
 
 ![Dashboard with a morning brief, live system gauges and a chart](docs/dashboard.png)
 
@@ -107,7 +107,7 @@ docs/             README screenshots
 | `obsidian-plugin/` | Obsidian view (iframe on the server) and `chart` code blocks |
 | `vault-template/` | Starter vault with the skills |
 | `launchd/`, `scripts/install-services.sh` | LaunchAgent templates and the script that installs them |
-| `requirements.lock` | Exact versions of the working environment |
+| `requirements-lock.txt` | Exact versions of the working environment |
 | `tests/`, `scripts/run_tests.sh` | Tests and the command that runs them all |
 
 ## The look
@@ -156,7 +156,15 @@ To start Jarvis at login and restart it if it stops, install the LaunchAgents (s
 JARVIS_HOST=my-mac.my-tailnet.ts.net ./scripts/install-services.sh   # JARVIS_HOST, JARVIS_APP_DIRS and JARVIS_MIC are optional; --no-load only writes the files
 ```
 
-Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `scripts/setup.sh` installs the exact versions in `requirements.lock`; after changing `requirements.txt`, refresh it with `.venv/bin/pip freeze > requirements.lock` and keep its two header lines.
+Run it from your own terminal: your `PATH` is copied into the services so they find `claude`, `node` and `gh`. The templates are in `launchd/`. `scripts/setup.sh` installs the exact versions in `requirements-lock.txt`. After changing `requirements.txt`, refresh the lock from a clean environment so stale packages cannot leak in:
+
+```sh
+python3.13 -m venv /tmp/jarvis-lock-venv
+/tmp/jarvis-lock-venv/bin/pip install -r requirements.txt
+/tmp/jarvis-lock-venv/bin/pip freeze > /tmp/jarvis-lock.txt
+```
+
+Then restore the two header lines, check every non-comment line is an exact `name==version` pin, and verify each package named in `requirements.txt` is present in `requirements-lock.txt` before committing. Dependabot watches `requirements-lock.txt` because it is a standard pip requirements file.
 
 Gmail and Google Calendar need those connectors enabled in your Claude account; iCloud needs macOS permission for Mail / Calendar automation.
 
