@@ -1,5 +1,5 @@
 # Exact versions of the working venv (macOS, arm64, Python 3.13). setup.sh installs from here; requirements.txt lists what Jarvis needs.
-# Refresh after changing requirements.txt:  .venv/bin/pip freeze > requirements.lock  (keep this header)
+# Refresh in a clean venv after changing requirements.txt (see README), validate every pin, keep this header.
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
 aiosignal==1.4.0

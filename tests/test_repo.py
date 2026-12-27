@@ -5,8 +5,8 @@ root = Path(__file__).parent.parent
 name = lambda line: re.split(r"[=<>\[ ;#]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
 
 # setup.sh installs the pinned versions, and the lock covers everything requirements.txt asks for
-assert "pip install -q -r requirements.lock" in (root / "scripts" / "setup.sh").read_text()
-lock = [l for l in (root / "requirements.lock").read_text().splitlines() if l and not l.startswith("#")]
+assert "pip install -q -r requirements-lock.txt" in (root / "scripts" / "setup.sh").read_text()
+lock = [l for l in (root / "requirements-lock.txt").read_text().splitlines() if l and not l.startswith("#")]
 assert all("==" in l for l in lock), "every line of the lock is an exact version"
 wanted = {name(l) for l in (root / "requirements.txt").read_text().splitlines() if l.strip() and not l.startswith("#")}
 assert wanted <= {name(l) for l in lock}, wanted - {name(l) for l in lock}
@@ -47,9 +47,13 @@ version = (root / "VERSION").read_text().strip()
 assert re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version), version
 assert f"**Version {version}**" in readme
 ci = (root / ".github" / "workflows" / "ci.yml").read_text()
-assert "pip install -r requirements.lock" in ci and "pip install -r requirements.txt" not in ci
-assert "cache-dependency-path: requirements.lock" in ci
-assert "pip-audit --requirement requirements.lock --strict --no-deps --disable-pip" in ci
+assert "pip install -r requirements-lock.txt" in ci and "pip install -r requirements.txt" not in ci
+assert "cache-dependency-path: requirements-lock.txt" in ci
+assert "pip-audit --requirement requirements-lock.txt --strict --no-deps --disable-pip" in ci
 dependabot = (root / ".github" / "dependabot.yml").read_text()
 assert "package-ecosystem: pip" in dependabot and "package-ecosystem: github-actions" in dependabot
+
+# Dependabot-visible lock name and clean refresh procedure
+assert not (root / "requirements.lock").exists()
+assert "clean environment" in readme and "exact `name==version` pin" in readme
 print("repo ok")
