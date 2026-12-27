@@ -1,5 +1,5 @@
 faster-whisper
-av<16  # faster-whisper 1.2 passes metadata_errors, removed in newer PyAV
+av<20  # faster-whisper 1.2 passes metadata_errors, removed in newer PyAV
 kokoro-onnx
 soundfile
 openwakeword  # ears.py: on-device "Hey Jarvis"
